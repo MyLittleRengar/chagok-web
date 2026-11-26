@@ -11,6 +11,7 @@ import {
   ReceiptText,
   Settings,
   Wallet,
+  WifiOff,
 } from "lucide-react";
 import {
   Cat,
@@ -25,12 +26,15 @@ import {
   pad,
   supabase,
 } from "./lib";
+import { clearCache, isNetworkError, readCache, saveCache } from "./cache";
+import { applyTheme, getIdleMinutes, getThemePref, lastActive, touchActive } from "./prefs";
 import { Logo, card, gradient, inputCls, primaryBtn } from "./ui";
 import { HomeView } from "./HomeView";
 import { TxView } from "./TxView";
 import { StatsView } from "./StatsView";
 import { BudgetView } from "./BudgetView";
 import { SettingsView } from "./SettingsView";
+import { PrefsSection } from "./PrefsSection";
 import { TxSheet } from "./TxSheet";
 
 const APP_NAME = "차곡";
@@ -92,15 +96,37 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [txFilter, setTxFilter] = useState<TxFilter>("all");
   const [sheet, setSheet] = useState<{ tx: Tx | null } | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [idleMin, setIdleMin] = useState(0);
 
   const uid = session?.user.id;
   const reqId = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 현재 월은 브라우저에서 열린 뒤에 정함 (prerender 때 날짜가 굳는 것 방지)
+  // 로그아웃: 이 기기에 저장된 오프라인용 데이터도 함께 지움
+  const signOut = useCallback(async () => {
+    clearCache();
+    setTxs([]);
+    setCats([]);
+    setBudgets({});
+    await supabase.auth.signOut();
+  }, []);
+
+  // 현재 월과 저장된 설정은 브라우저에서 열린 뒤에 읽음 (prerender 때 값이 굳는 것 방지)
   useEffect(() => {
     const d = new Date();
     setYm({ y: d.getFullYear(), m: d.getMonth() });
+    setIdleMin(getIdleMinutes());
+  }, []);
+
+  // 기기 테마가 바뀌면 '기기 설정' 모드일 때 따라감
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      if (getThemePref() === "system") applyTheme("system");
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, []);
 
   // 로그인 상태
@@ -114,27 +140,37 @@ export default function App() {
   }, []);
 
   const loadCats = useCallback(async () => {
+    if (!uid) return;
     const { data, error } = await supabase
       .from("categories")
       .select("id, name, color")
       .order("created_at", { ascending: true });
     if (error) {
-      console.error("카테고리 오류:", error);
+      if (isNetworkError(error.message)) {
+        const c = readCache<Cat[]>(uid, "cats");
+        if (c) setCats(c.data);
+      } else console.error("카테고리 오류:", error);
       return;
     }
+    saveCache(uid, "cats", data ?? []);
     setCats((data ?? []) as Cat[]);
-  }, []);
+  }, [uid]);
 
   const loadBudgets = useCallback(async () => {
+    if (!uid) return;
     const { data, error } = await supabase.from("budgets").select("key, amount");
     if (error) {
-      console.error("예산 오류:", error);
+      if (isNetworkError(error.message)) {
+        const c = readCache<Record<string, number>>(uid, "budgets");
+        if (c) setBudgets(c.data);
+      } else console.error("예산 오류:", error);
       return;
     }
     const r: Record<string, number> = {};
     for (const b of data ?? []) r[b.key as string] = Number(b.amount);
+    saveCache(uid, "budgets", r);
     setBudgets(r);
-  }, []);
+  }, [uid]);
 
   useEffect(() => {
     if (!uid) return;
@@ -142,9 +178,9 @@ export default function App() {
     loadBudgets();
   }, [uid, loadCats, loadBudgets]);
 
-  // 선택한 달의 거래 조회
+  // 선택한 달의 거래 조회 (인터넷이 끊기면 이 기기에 저장된 마지막 내용을 보여줌)
   const load = useCallback(async () => {
-    if (!ym) return;
+    if (!ym || !uid) return;
     const id = ++reqId.current;
     const start = new Date(ym.y, ym.m, 1);
     const end = new Date(ym.y, ym.m + 1, 1);
@@ -157,12 +193,21 @@ export default function App() {
       .order("occurred_at", { ascending: false });
 
     if (id !== reqId.current) return;
+    const name = `tx-${ym.y}-${ym.m}`;
     if (error) {
-      console.error("불러오기 오류:", error);
+      if (isNetworkError(error.message)) {
+        const c = readCache<Tx[]>(uid, name);
+        setTxs(c?.data ?? []);
+        setOffline(true);
+      } else {
+        console.error("불러오기 오류:", error);
+      }
       return;
     }
+    saveCache(uid, name, data ?? []);
+    setOffline(false);
     setTxs((data ?? []) as Tx[]);
-  }, [ym]);
+  }, [ym, uid]);
 
   const loadRef = useRef(load);
   useEffect(() => {
@@ -173,6 +218,23 @@ export default function App() {
     if (!uid || !ym) return;
     load();
   }, [uid, ym, load]);
+
+  // 인터넷이 다시 연결되면 새로 불러옴
+  useEffect(() => {
+    const on = () => {
+      if (!uid) return;
+      loadRef.current();
+      loadCats();
+      loadBudgets();
+    };
+    const off = () => setOffline(true);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, [uid, loadCats, loadBudgets]);
 
   // 실시간 구독
   useEffect(() => {
@@ -193,6 +255,50 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   }, [uid]);
+
+  // 자동 로그아웃 (설정한 시간 동안 사용이 없을 때)
+  useEffect(() => {
+    if (!uid || idleMin <= 0) return;
+    const limit = idleMin * 60_000;
+    let t: ReturnType<typeof setTimeout>;
+    let lastWrite = 0;
+    const expired = () => Date.now() - lastActive() > limit;
+    const arm = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (expired()) signOut();
+        else arm();
+      }, limit);
+    };
+    const mark = () => {
+      const n = Date.now();
+      if (n - lastWrite < 5000) return;
+      lastWrite = n;
+      touchActive();
+      arm();
+    };
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (expired()) signOut();
+      else mark();
+    };
+
+    // 앱을 다시 열었을 때 이미 시간이 지났으면 바로 로그아웃
+    if (expired()) {
+      signOut();
+      return;
+    }
+    arm();
+
+    const events = ["pointerdown", "keydown", "scroll", "touchstart"];
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(t);
+      events.forEach((e) => window.removeEventListener(e, mark));
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [uid, idleMin, signOut]);
 
   // 목록에서 카테고리 바로 변경 + 규칙 학습
   const changeCategory = async (t: Tx, value: string) => {
@@ -268,6 +374,7 @@ export default function App() {
               className={`${primaryBtn} w-full`}
               style={{ backgroundImage: gradient }}
               onClick={async () => {
+                touchActive();
                 const { error } = await supabase.auth.signInWithPassword({
                   email: email.trim(),
                   password,
@@ -286,7 +393,6 @@ export default function App() {
 
   const userEmail = session.user.email ?? "";
   const openAdd = () => setSheet({ tx: null });
-  const signOut = () => supabase.auth.signOut();
 
   return (
     <div className="min-h-dvh bg-[#f6f7fb] text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
@@ -366,6 +472,13 @@ export default function App() {
         </header>
 
         <main className="mx-auto max-w-5xl p-4 pb-32 lg:px-8 lg:pb-12">
+          {offline && (
+            <div className="mb-4 flex items-start gap-2 rounded-2xl bg-neutral-900 px-4 py-3 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">
+              <WifiOff size={16} className="mt-0.5 shrink-0" />
+              <span>오프라인이에요. 마지막으로 저장된 내용을 보여드려요. 수정은 온라인에서만 가능해요.</span>
+            </div>
+          )}
+
           <div key={tab}>
             {tab === "home" && (
               <HomeView
@@ -392,20 +505,31 @@ export default function App() {
                 onCat={changeCategory}
               />
             )}
-            {tab === "stats" && <StatsView ym={ym} txs={txs} stats={stats} catMap={catMap} />}
+            {tab === "stats" &&
+              (offline ? (
+                <div className={`${card} py-14 text-center text-neutral-500`}>
+                  <WifiOff size={28} className="mx-auto" />
+                  <p className="mt-3 text-sm">통계는 온라인에서만 볼 수 있어요</p>
+                </div>
+              ) : (
+                <StatsView ym={ym} txs={txs} stats={stats} catMap={catMap} />
+              ))}
             {tab === "budget" && (
               <BudgetView cats={cats} stats={stats} budgets={budgets} onSaved={loadBudgets} />
             )}
             {tab === "settings" && (
-              <SettingsView
-                email={userEmail}
-                cats={cats}
-                onCatsChanged={() => {
-                  loadCats();
-                  load();
-                }}
-                onSignOut={signOut}
-              />
+              <div className="space-y-4">
+                <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
+                <SettingsView
+                  email={userEmail}
+                  cats={cats}
+                  onCatsChanged={() => {
+                    loadCats();
+                    load();
+                  }}
+                  onSignOut={signOut}
+                />
+              </div>
             )}
           </div>
         </main>
