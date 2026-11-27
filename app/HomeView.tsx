@@ -26,9 +26,10 @@ type Props = {
   onCat: (t: Tx, value: string) => void;
   goTx: (f: TxFilter) => void;
   goBudget: () => void;
+  insight?: React.ReactNode;
 };
 
-export function HomeView({ ym, stats, txs, cats, catMap, budgets, onOpen, onCat, goTx, goBudget }: Props) {
+export function HomeView({ ym, stats, txs, cats, catMap, budgets, onOpen, onCat, goTx, goBudget, insight }: Props) {
   const { expense, income, daily, byCategory, isCurrent, todayDay, daysInMonth, uncatCount } = stats;
   const totalBudget = budgets["total"] ?? 0;
   const pct = totalBudget > 0 ? Math.round((expense / totalBudget) * 100) : 0;
@@ -66,6 +67,7 @@ export function HomeView({ ym, stats, txs, cats, catMap, budgets, onOpen, onCat,
         )}
       </section>
 
+      { insight }
       {/* 미분류 알림 */}
       {uncatCount > 0 && (
         <button

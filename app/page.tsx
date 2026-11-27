@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Session } from "@supabase/supabase-js";
 import {
+  CalendarCheck,
   ChartPie,
   ChevronLeft,
   ChevronRight,
@@ -10,7 +11,6 @@ import {
   Plus,
   ReceiptText,
   Settings,
-  Wallet,
   WifiOff,
 } from "lucide-react";
 import {
@@ -32,7 +32,8 @@ import { Logo, card, gradient, inputCls, primaryBtn } from "./ui";
 import { HomeView } from "./HomeView";
 import { TxView } from "./TxView";
 import { StatsView } from "./StatsView";
-import { BudgetView } from "./BudgetView";
+import { PlanView } from "./PlanView";
+import { InsightCard } from "./InsightCard";
 import { SettingsView } from "./SettingsView";
 import { PrefsSection } from "./PrefsSection";
 import { TrashSection } from "./TrashSection";
@@ -47,7 +48,7 @@ const NAV = [
   { id: "home", label: "홈", icon: House },
   { id: "tx", label: "내역", icon: ReceiptText },
   { id: "stats", label: "통계", icon: ChartPie },
-  { id: "budget", label: "예산", icon: Wallet },
+  { id: "budget", label: "계획", icon: CalendarCheck },
   { id: "settings", label: "설정", icon: Settings },
 ] as const;
 
@@ -55,7 +56,7 @@ const TITLES: Record<Tab, string> = {
   home: "홈",
   tx: "내역",
   stats: "통계",
-  budget: "예산",
+  budget: "계획",
   settings: "설정",
 };
 
@@ -229,6 +230,19 @@ export default function App() {
     if (!uid || !ym) return;
     load();
   }, [uid, ym, load]);
+
+  // 로그인 후 한 번: 오늘까지 등록됐어야 할 반복 지출을 내역에 추가
+  useEffect(() => {
+    if (!uid) return;
+    supabase.rpc("run_recurring").then(({ data, error }) => {
+      if (error) return; // 오프라인이거나 아직 SQL을 실행하지 않았으면 조용히 넘어감
+      const n = Number(data ?? 0);
+      if (n > 0) {
+        loadRef.current();
+        showToast(`반복 지출 ${n}건을 등록했어요`);
+      }
+    });
+  }, [uid, showToast]);
 
   // 인터넷이 다시 연결되면 새로 불러옴
   useEffect(() => {
@@ -541,6 +555,11 @@ export default function App() {
                 onCat={changeCategory}
                 goTx={goTx}
                 goBudget={() => setTab("budget")}
+                insight={
+                  offline ? null : (
+                    <InsightCard ym={ym} stats={stats} budgets={budgets} catMap={catMap} />
+                  )
+                }
               />
             )}
             {tab === "tx" && (
@@ -568,7 +587,14 @@ export default function App() {
                 <StatsView ym={ym} txs={txs} stats={stats} catMap={catMap} />
               ))}
             {tab === "budget" && (
-              <BudgetView cats={cats} stats={stats} budgets={budgets} onSaved={loadBudgets} />
+              <PlanView
+                cats={cats}
+                catMap={catMap}
+                stats={stats}
+                budgets={budgets}
+                onBudgetSaved={loadBudgets}
+                onChanged={load}
+              />
             )}
             {tab === "settings" && (
               <div className="space-y-4">
