@@ -13,11 +13,19 @@ export function getThemePref(): ThemePref {
   }
 }
 
+export function deviceIsDark(): boolean {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+export function isDarkApplied(): boolean {
+  return document.documentElement.classList.contains("dark");
+}
+
 export function applyTheme(pref: ThemePref) {
-  const dark =
-    pref === "dark" ||
-    (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.classList.toggle("dark", dark);
+  const dark = pref === "dark" || (pref === "system" && deviceIsDark());
+  const root = document.documentElement;
+  root.classList.toggle("dark", dark);
+  root.style.colorScheme = dark ? "dark" : "light";
 }
 
 export function setThemePref(pref: ThemePref) {

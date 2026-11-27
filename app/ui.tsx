@@ -1,6 +1,7 @@
 "use client";
 import { ReactNode, useEffect } from "react";
 import { X } from "lucide-react";
+import { badgeBg } from "./colors";
 
 export const card =
   "rounded-3xl bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_rgba(17,24,39,0.05)] " +
@@ -32,7 +33,7 @@ export function Badge({ emoji, color, size = 44 }: { emoji: string; color: strin
   return (
     <div
       className="flex shrink-0 items-center justify-center rounded-2xl"
-      style={{ width: size, height: size, background: `${color}26`, fontSize: size * 0.45 }}
+      style={{ width: size, height: size, background: badgeBg(color), fontSize: size * 0.45 }}
     >
       {emoji}
     </div>

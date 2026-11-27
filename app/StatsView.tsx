@@ -1,31 +1,15 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { Badge, ProgressBar, card } from "./ui";
-import { Cat, Stats, Tx, YM, emojiOf, supabase, won } from "./lib";
+import { AnnualView } from "./AnnualView";
+import { Cat, Stats, Tx, YM, cardLabel, emojiOf, fetchAll, supabase, won } from "./lib";
 
 type Row = { amount: number; type: "expense" | "income"; occurred_at: string };
+type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat> };
 
-export function StatsView({
-  ym,
-  txs,
-  stats,
-  catMap,
-}: {
-  ym: YM;
-  txs: Tx[];
-  stats: Stats;
-  catMap: Map<string, Cat>;
-}) {
+function MonthlyStats({ ym, txs, stats, catMap }: Props) {
   const [rows, setRows] = useState<Row[]>([]);
 
   // 최근 6개월 데이터 (내역이 바뀔 때마다 다시 불러옴)
@@ -34,19 +18,23 @@ export function StatsView({
     (async () => {
       const start = new Date(ym.y, ym.m - 5, 1);
       const end = new Date(ym.y, ym.m + 1, 1);
-      const { data, error } = await supabase
-        .from("transactions")
-        .select("amount, type, occurred_at")
-        .is("deleted_at", null)
-        .gte("occurred_at", start.toISOString())
-        .lt("occurred_at", end.toISOString())
-        .range(0, 4999);
+      const res = await fetchAll<Row>((f, t) =>
+        supabase
+          .from("transactions")
+          .select("amount, type, occurred_at")
+          .is("deleted_at", null)
+          .gte("occurred_at", start.toISOString())
+          .lt("occurred_at", end.toISOString())
+          .order("occurred_at", { ascending: false })
+          .order("id")
+          .range(f, t)
+      );
       if (!alive) return;
-      if (error) {
-        console.error("통계 오류:", error);
+      if (res.error) {
+        console.error("통계 오류:", res.error);
         return;
       }
-      setRows((data ?? []) as Row[]);
+      setRows(res.data);
     })();
     return () => {
       alive = false;
@@ -90,6 +78,20 @@ export function StatsView({
     [txs]
   );
 
+  // 결제수단별 지출
+  const cards = useMemo(() => {
+    const m = new Map<string, { sum: number; n: number }>();
+    for (const t of txs) {
+      if (t.type !== "expense") continue;
+      const k = cardLabel(t.card_name);
+      const v = m.get(k) ?? { sum: 0, n: 0 };
+      v.sum += t.amount;
+      v.n += 1;
+      m.set(k, v);
+    }
+    return [...m.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.sum - a.sum);
+  }, [txs]);
+
   const maxCat = stats.byCategory[0]?.sum ?? 1;
 
   return (
@@ -126,8 +128,14 @@ export function StatsView({
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-bold">월별 추이</h2>
           <div className="flex gap-3 text-xs text-neutral-500">
-            <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-full bg-indigo-500" />지출</span>
-            <span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-full bg-sky-400" />수입</span>
+            <span className="flex items-center gap-1">
+              <i className="inline-block h-2.5 w-2.5 rounded-full bg-indigo-500" />
+              지출
+            </span>
+            <span className="flex items-center gap-1">
+              <i className="inline-block h-2.5 w-2.5 rounded-full bg-sky-400" />
+              수입
+            </span>
           </div>
         </div>
         <div className="h-56">
@@ -193,6 +201,26 @@ export function StatsView({
       </div>
 
       <section className={card}>
+        <h2 className="mb-3 font-bold">결제수단별 지출</h2>
+        {cards.length === 0 ? (
+          <p className="py-6 text-center text-sm text-neutral-500">아직 지출이 없어요</p>
+        ) : (
+          <ul className="space-y-3.5">
+            {cards.map((c) => (
+              <li key={c.name}>
+                <div className="mb-1.5 flex items-center gap-2 text-sm">
+                  <span className="flex-1 truncate font-medium">{c.name}</span>
+                  <span className="text-xs text-neutral-500">{c.n}건</span>
+                  <span className="w-24 text-right font-semibold tabular-nums">{won(c.sum)}</span>
+                </div>
+                <ProgressBar value={c.sum} max={cards[0].sum} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className={card}>
         <h2 className="mb-2 font-bold">가장 큰 지출 TOP 5</h2>
         {top5.length === 0 ? (
           <p className="py-6 text-center text-sm text-neutral-500">아직 지출이 없어요</p>
@@ -216,6 +244,37 @@ export function StatsView({
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+export function StatsView(props: Props) {
+  const [mode, setMode] = useState<"month" | "year">("month");
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 rounded-2xl bg-white p-1 ring-1 ring-black/5 sm:max-w-xs dark:bg-neutral-900 dark:ring-white/10">
+        {(
+          [
+            { id: "month", label: "월간" },
+            { id: "year", label: "연간" },
+          ] as const
+        ).map((o) => (
+          <button
+            key={o.id}
+            onClick={() => setMode(o.id)}
+            className={`h-10 rounded-xl text-sm font-semibold transition ${
+              mode === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {mode === "month" ? (
+        <MonthlyStats {...props} />
+      ) : (
+        <AnnualView ym={props.ym} catMap={props.catMap} />
+      )}
     </div>
   );
 }

@@ -14,6 +14,8 @@ export type Tx = {
   occurred_at: string;
   memo: string | null;
   source: string;
+  tags?: string[] | null;
+  card_name?: string | null;
 };
 export type Cat = { id: string; name: string; color: string | null };
 export type YM = { y: number; m: number };
@@ -34,7 +36,8 @@ export type Stats = {
   uncatCount: number;
 };
 
-export const TX_COLUMNS = "id, amount, type, merchant, category_id, occurred_at, memo, source";
+export const TX_COLUMNS =
+  "id, amount, type, merchant, category_id, occurred_at, memo, source, tags, card_name";
 export const UNKNOWN = "확인 필요";
 
 export const EMPTY_STATS: Stats = {
@@ -79,6 +82,56 @@ export function uuid(): string {
 
 export function toLocalInput(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// 안드로이드 앱이 card_name에 저장한 패키지명을 사람이 읽는 이름으로 바꿈
+const CARD_PREFIXES: [string, string][] = [
+  ["com.kbcard", "KB Pay"],
+  ["com.shcard", "신한카드"],
+  ["com.shinhan", "신한 SOL"],
+  ["com.kakaobank", "카카오뱅크"],
+  ["viva.republica.toss", "토스"],
+  ["com.kakaopay", "카카오페이"],
+  ["com.naverfin", "네이버페이"],
+  ["com.nonghyup", "농협"],
+  ["nh.", "농협"],
+  ["com.iM", "iM뱅크"],
+  ["com.dgb", "iM뱅크"],
+];
+
+export function cardLabel(name?: string | null): string {
+  if (!name) return "직접 입력";
+  if (name === "test") return "테스트";
+  const hit = CARD_PREFIXES.find(([p]) => name.startsWith(p));
+  return hit ? hit[1] : name;
+}
+
+// "#여행 #출장, 점심" → ["여행", "출장", "점심"]
+export function parseTags(input: string): string[] {
+  const out: string[] = [];
+  for (const raw of input.split(/[\s,]+/)) {
+    const t = raw.replace(/^#+/, "").trim().slice(0, 20);
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+// 서버는 한 번에 1,000건까지만 주기 때문에 나눠서 모두 가져옴
+export async function fetchAll<T>(
+  run: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<{ data: T[]; error: string | null }> {
+  const all: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await run(from, from + 999);
+    if (error) return { data: all, error: error.message };
+    all.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) break;
+  }
+  return { data: all, error: null };
 }
 
 export function computeStats(txs: Tx[], ym: YM, catMap: Map<string, Cat>): Stats {

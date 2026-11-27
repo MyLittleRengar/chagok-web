@@ -2,18 +2,20 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Sheet, gradient, inputCls, primaryBtn } from "./ui";
-import { Cat, Tx, learnRule, supabase, toLocalInput, uuid } from "./lib";
+import { Cat, Tx, learnRule, parseTags, supabase, toLocalInput, uuid } from "./lib";
 
 export function TxSheet({
   tx,
   cats,
   onClose,
   onSaved,
+  onDelete,
 }: {
   tx: Tx | null;
   cats: Cat[];
   onClose: () => void;
   onSaved: () => void;
+  onDelete: (t: Tx) => void;
 }) {
   const [type, setType] = useState<"expense" | "income">(tx?.type ?? "expense");
   const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
@@ -21,6 +23,7 @@ export function TxSheet({
   const [categoryId, setCategoryId] = useState(tx?.category_id ?? "");
   const [when, setWhen] = useState(() => toLocalInput(tx ? new Date(tx.occurred_at) : new Date()));
   const [memo, setMemo] = useState(tx?.memo ?? "");
+  const [tagInput, setTagInput] = useState(() => (tx?.tags ?? []).map((t) => `#${t}`).join(" "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -41,6 +44,7 @@ export function TxSheet({
       category_id: catId,
       occurred_at: occurred.toISOString(),
       memo: memo.trim(),
+      tags: parseTags(tagInput),
     };
 
     let message: string | null = null;
@@ -60,22 +64,6 @@ export function TxSheet({
       return;
     }
     if (catId && catId !== tx?.category_id) await learnRule(row.merchant, catId);
-    onSaved();
-    onClose();
-  };
-
-  const remove = async () => {
-    if (!tx || !confirm("이 내역을 삭제할까요?")) return;
-    setBusy(true);
-    const { error: err } = await supabase
-      .from("transactions")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", tx.id);
-    if (err) {
-      setError(err.message);
-      setBusy(false);
-      return;
-    }
     onSaved();
     onClose();
   };
@@ -132,6 +120,12 @@ export function TxSheet({
         />
         <input
           className={inputCls}
+          placeholder="태그 (예: #여행 #출장)"
+          value={tagInput}
+          onChange={(e) => setTagInput(e.target.value)}
+        />
+        <input
+          className={inputCls}
           placeholder="메모 (선택)"
           value={memo}
           onChange={(e) => setMemo(e.target.value)}
@@ -142,7 +136,10 @@ export function TxSheet({
         <div className="flex gap-2 pt-1">
           {tx && (
             <button
-              onClick={remove}
+              onClick={() => {
+                onDelete(tx);
+                onClose();
+              }}
               disabled={busy}
               aria-label="삭제"
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-500 active:bg-red-100 disabled:opacity-50 dark:bg-red-500/15"

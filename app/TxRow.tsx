@@ -1,4 +1,5 @@
 "use client";
+import { Check } from "lucide-react";
 import { Badge } from "./ui";
 import { Cat, Tx, emojiOf, won } from "./lib";
 
@@ -8,19 +9,39 @@ export function TxRow({
   cats,
   onOpen,
   onCat,
+  selectMode = false,
+  selected = false,
+  onToggle,
 }: {
   tx: Tx;
   cat?: Cat;
   cats: Cat[];
   onOpen: (t: Tx) => void;
   onCat: (t: Tx, value: string) => void;
+  selectMode?: boolean;
+  selected?: boolean;
+  onToggle?: (id: string) => void;
 }) {
   const income = tx.type === "income";
+  const tags = tx.tags ?? [];
   return (
     <li
-      onClick={() => onOpen(tx)}
-      className="-mx-2 flex cursor-pointer items-center gap-3 rounded-2xl px-2 py-3 transition active:bg-neutral-100 lg:hover:bg-neutral-50 dark:active:bg-neutral-800 lg:dark:hover:bg-neutral-800/60"
+      onClick={() => (selectMode ? onToggle?.(tx.id) : onOpen(tx))}
+      className={`-mx-2 flex cursor-pointer items-center gap-3 rounded-2xl px-2 py-3 transition active:bg-neutral-100 lg:hover:bg-neutral-50 dark:active:bg-neutral-800 lg:dark:hover:bg-neutral-800/60 ${
+        selected ? "bg-indigo-50 dark:bg-indigo-500/10" : ""
+      }`}
     >
+      {selectMode && (
+        <span
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
+            selected
+              ? "border-indigo-600 bg-indigo-600 text-white"
+              : "border-neutral-300 dark:border-neutral-600"
+          }`}
+        >
+          {selected && <Check size={14} strokeWidth={3} />}
+        </span>
+      )}
       <Badge emoji={income ? "💰" : emojiOf(cat?.name)} color={cat?.color ?? "#9ca3af"} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{tx.merchant}</p>
@@ -35,7 +56,7 @@ export function TxRow({
           {tx.source === "manual" && (
             <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">직접</span>
           )}
-          {!income && (
+          {!income && !selectMode && (
             <select
               onClick={(e) => e.stopPropagation()}
               className={`h-8 max-w-32 rounded-full border-0 px-2.5 text-base sm:h-7 sm:text-xs [&>option]:text-black ${
@@ -54,7 +75,17 @@ export function TxRow({
               ))}
             </select>
           )}
+          {!income && selectMode && (
+            <span className="rounded-full bg-neutral-100 px-2.5 py-1 dark:bg-neutral-800">
+              {cat?.name ?? "미분류"}
+            </span>
+          )}
         </div>
+        {tags.length > 0 && (
+          <p className="mt-1 truncate text-xs text-indigo-600 dark:text-indigo-300">
+            {tags.map((t) => `#${t}`).join(" ")}
+          </p>
+        )}
       </div>
       <p
         className={`shrink-0 font-semibold tabular-nums ${

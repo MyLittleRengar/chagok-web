@@ -1,11 +1,13 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Calendar, List, Search, Trash2 } from "lucide-react";
 import { Chip, card } from "./ui";
 import { TxRow } from "./TxRow";
-import { Cat, Tx, TxFilter, groupTxs, won } from "./lib";
+import { CalendarView } from "./CalendarView";
+import { Cat, Tx, TxFilter, YM, groupTxs, won } from "./lib";
 
 type Props = {
+  ym: YM;
   txs: Tx[];
   cats: Cat[];
   catMap: Map<string, Cat>;
@@ -13,104 +15,286 @@ type Props = {
   setFilter: (f: TxFilter) => void;
   onOpen: (t: Tx) => void;
   onCat: (t: Tx, value: string) => void;
+  onBulkCategory: (ids: string[], categoryId: string | null) => Promise<void>;
+  onBulkDelete: (ids: string[]) => Promise<void>;
 };
 
-export function TxView({ txs, cats, catMap, filter, setFilter, onOpen, onCat }: Props) {
+export function TxView({
+  ym,
+  txs,
+  cats,
+  catMap,
+  filter,
+  setFilter,
+  onOpen,
+  onCat,
+  onBulkCategory,
+  onBulkDelete,
+}: Props) {
+  const [mode, setMode] = useState<"list" | "calendar">("list");
   const [q, setQ] = useState("");
   const [catFilter, setCatFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [day, setDay] = useState<number | null>(null);
+
+  const allTags = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of txs) for (const g of t.tags ?? []) m.set(g, (m.get(g) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  }, [txs]);
 
   const list = useMemo(() => {
-    const kw = q.trim().toLowerCase();
+    const kw = q.trim().replace(/^#/, "").toLowerCase();
     return txs.filter((t) => {
       if (filter === "expense" && t.type !== "expense") return false;
       if (filter === "income" && t.type !== "income") return false;
       if (filter === "uncat" && (t.type !== "expense" || t.category_id)) return false;
       if (catFilter && t.category_id !== catFilter) return false;
+      if (tagFilter && !(t.tags ?? []).includes(tagFilter)) return false;
       if (
         kw &&
         !t.merchant.toLowerCase().includes(kw) &&
-        !(t.memo ?? "").toLowerCase().includes(kw)
+        !(t.memo ?? "").toLowerCase().includes(kw) &&
+        !(t.tags ?? []).some((g) => g.toLowerCase().includes(kw))
       )
         return false;
       return true;
     });
-  }, [txs, filter, catFilter, q]);
+  }, [txs, filter, catFilter, tagFilter, q]);
 
   const groups = useMemo(() => groupTxs(list), [list]);
   const sumExp = list.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
   const sumInc = list.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
   const uncat = txs.filter((t) => t.type === "expense" && !t.category_id).length;
+  const dayTxs = day ? txs.filter((t) => new Date(t.occurred_at).getDate() === day) : [];
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const exitSelect = () => {
+    setSelectMode(false);
+    setSelected(new Set());
+  };
+  const allSelected = list.length > 0 && list.every((t) => selected.has(t.id));
+
+  const doCategory = async (v: string) => {
+    if (!v) return;
+    // 카테고리는 지출에만 의미가 있어서 지출 건만 바꿈
+    const ids = list.filter((t) => selected.has(t.id) && t.type === "expense").map((t) => t.id);
+    if (ids.length === 0) return;
+    await onBulkCategory(ids, v === "none" ? null : v);
+    exitSelect();
+  };
+  const doDelete = async () => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    await onBulkDelete(ids);
+    exitSelect();
+  };
+
+  const rowProps = (t: Tx) => ({
+    tx: t,
+    cat: t.category_id ? catMap.get(t.category_id) : undefined,
+    cats,
+    onOpen,
+    onCat,
+  });
 
   return (
     <div className="fade-in space-y-4">
-      <div className="relative">
-        <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400" />
-        <input
-          className="h-12 w-full rounded-2xl bg-white pl-11 pr-4 text-base outline-none ring-1 ring-black/5 focus:ring-indigo-500 dark:bg-neutral-900 dark:ring-white/10"
-          placeholder="가맹점이나 메모 검색"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </div>
-
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        <Chip active={filter === "all"} onClick={() => setFilter("all")}>전체</Chip>
-        <Chip active={filter === "expense"} onClick={() => setFilter("expense")}>지출</Chip>
-        <Chip active={filter === "income"} onClick={() => setFilter("income")}>수입</Chip>
-        <Chip active={filter === "uncat"} onClick={() => setFilter("uncat")}>
-          미분류{uncat > 0 ? ` ${uncat}` : ""}
-        </Chip>
-        <select
-          className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10 [&>option]:text-black"
-          value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
-        >
-          <option value="">모든 카테고리</option>
-          {cats.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <section className={card}>
-        <div className="flex items-center justify-between text-sm">
-          <span className="font-bold">{list.length}건</span>
-          <span className="text-neutral-500 tabular-nums">
-            지출 {won(sumExp)}
-            {sumInc > 0 && ` · 수입 ${won(sumInc)}`}
-          </span>
-        </div>
-
-        {list.length === 0 && (
-          <div className="py-14 text-center text-neutral-500">
-            <p className="text-3xl">🔍</p>
-            <p className="mt-2 text-sm">조건에 맞는 내역이 없어요</p>
+      <div className="flex gap-2">
+        {mode === "list" ? (
+          <div className="relative flex-1">
+            <Search
+              size={18}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400"
+            />
+            <input
+              className="h-12 w-full rounded-2xl bg-white pl-11 pr-4 text-base outline-none ring-1 ring-black/5 focus:ring-indigo-500 dark:bg-neutral-900 dark:ring-white/10"
+              placeholder="가맹점, 메모, #태그 검색"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
           </div>
+        ) : (
+          <div className="flex-1" />
         )}
+        <div className="flex shrink-0 rounded-2xl bg-white p-1 ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10">
+          {(
+            [
+              { id: "list", icon: List, label: "목록" },
+              { id: "calendar", icon: Calendar, label: "달력" },
+            ] as const
+          ).map(({ id, icon: Icon, label }) => (
+            <button
+              key={id}
+              aria-label={label}
+              onClick={() => {
+                setMode(id);
+                exitSelect();
+              }}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                mode === id
+                  ? "bg-indigo-600 text-white"
+                  : "text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
+              }`}
+            >
+              <Icon size={18} />
+            </button>
+          ))}
+        </div>
+      </div>
 
-        {groups.map((g) => (
-          <div key={g.key} className="mt-4">
-            <div className="flex items-center justify-between py-1 text-xs font-semibold text-neutral-500">
-              <span>{g.label}</span>
-              {g.spend > 0 && <span className="tabular-nums">-{won(g.spend)}</span>}
-            </div>
-            <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
-              {g.items.map((t) => (
-                <TxRow
-                  key={t.id}
-                  tx={t}
-                  cat={t.category_id ? catMap.get(t.category_id) : undefined}
-                  cats={cats}
-                  onOpen={onOpen}
-                  onCat={onCat}
-                />
+      {mode === "list" ? (
+        <>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+            <Chip active={filter === "all"} onClick={() => setFilter("all")}>전체</Chip>
+            <Chip active={filter === "expense"} onClick={() => setFilter("expense")}>지출</Chip>
+            <Chip active={filter === "income"} onClick={() => setFilter("income")}>수입</Chip>
+            <Chip active={filter === "uncat"} onClick={() => setFilter("uncat")}>
+              미분류{uncat > 0 ? ` ${uncat}` : ""}
+            </Chip>
+            <select
+              className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10 [&>option]:text-black"
+              value={catFilter}
+              onChange={(e) => setCatFilter(e.target.value)}
+            >
+              <option value="">모든 카테고리</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
               ))}
-            </ul>
+            </select>
+            {allTags.length > 0 && (
+              <select
+                className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10 [&>option]:text-black"
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+              >
+                <option value="">모든 태그</option>
+                {allTags.map((g) => (
+                  <option key={g} value={g}>
+                    #{g}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
-        ))}
-      </section>
+
+          <section className={card}>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="font-bold">{list.length}건</span>
+              <span className="min-w-0 flex-1 truncate text-right text-neutral-500 tabular-nums">
+                지출 {won(sumExp)}
+                {sumInc > 0 && ` · 수입 ${won(sumInc)}`}
+              </span>
+              {selectMode && (
+                <button
+                  onClick={() =>
+                    setSelected(allSelected ? new Set() : new Set(list.map((t) => t.id)))
+                  }
+                  className="shrink-0 text-indigo-600 dark:text-indigo-300"
+                >
+                  {allSelected ? "선택 해제" : "전체 선택"}
+                </button>
+              )}
+              <button
+                onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
+                className="h-8 shrink-0 rounded-full bg-neutral-100 px-3 font-medium active:bg-neutral-200 dark:bg-neutral-800"
+              >
+                {selectMode ? "완료" : "선택"}
+              </button>
+            </div>
+
+            {list.length === 0 && (
+              <div className="py-14 text-center text-neutral-500">
+                <p className="text-3xl">🔍</p>
+                <p className="mt-2 text-sm">조건에 맞는 내역이 없어요</p>
+              </div>
+            )}
+
+            {groups.map((g) => (
+              <div key={g.key} className="mt-4">
+                <div className="flex items-center justify-between py-1 text-xs font-semibold text-neutral-500">
+                  <span>{g.label}</span>
+                  {g.spend > 0 && <span className="tabular-nums">-{won(g.spend)}</span>}
+                </div>
+                <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                  {g.items.map((t) => (
+                    <TxRow
+                      key={t.id}
+                      {...rowProps(t)}
+                      selectMode={selectMode}
+                      selected={selected.has(t.id)}
+                      onToggle={toggle}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        </>
+      ) : (
+        <>
+          <CalendarView ym={ym} txs={txs} selected={day} onSelect={setDay} />
+          {day !== null && (
+            <section className={card}>
+              <h2 className="font-bold">
+                {ym.m + 1}월 {day}일
+              </h2>
+              {dayTxs.length === 0 ? (
+                <p className="py-8 text-center text-sm text-neutral-500">이 날은 내역이 없어요</p>
+              ) : (
+                <ul className="mt-2 divide-y divide-neutral-100 dark:divide-neutral-800">
+                  {dayTxs.map((t) => (
+                    <TxRow key={t.id} {...rowProps(t)} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {selectMode && (
+        <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 lg:bottom-6 lg:pl-64">
+          <div className="fade-in flex w-full max-w-lg items-center gap-2 rounded-2xl bg-neutral-900 p-2 text-white shadow-2xl dark:bg-neutral-100 dark:text-neutral-900">
+            <span className="shrink-0 pl-2 text-sm font-semibold">{selected.size}개</span>
+            <select
+              value=""
+              onChange={(e) => doCategory(e.target.value)}
+              disabled={selected.size === 0}
+              className="h-10 min-w-0 flex-1 rounded-xl bg-white/10 px-2 text-base disabled:opacity-40 sm:text-sm dark:bg-black/5 [&>option]:text-black"
+            >
+              <option value="">카테고리 변경</option>
+              <option value="none">미분류로</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={doDelete}
+              disabled={selected.size === 0}
+              aria-label="선택한 내역 삭제"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-red-300 active:bg-white/10 disabled:opacity-40 dark:text-red-600"
+            >
+              <Trash2 size={18} />
+            </button>
+            <button onClick={exitSelect} className="h-10 shrink-0 px-3 text-sm">
+              취소
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

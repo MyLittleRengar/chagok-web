@@ -1,4 +1,4 @@
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `chagok-pages-${VERSION}`;
 const STATIC = `chagok-static-${VERSION}`;
 

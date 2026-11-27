@@ -1,8 +1,10 @@
 "use client";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { Download, LogOut, Plus, Trash2 } from "lucide-react";
-import { Badge, card, gradient, inputCls, primaryBtn } from "./ui";
-import { Cat, PALETTE, TX_COLUMNS, Tx, emojiOf, pad, supabase } from "./lib";
+import { Badge, Sheet, card, gradient, inputCls, primaryBtn } from "./ui";
+import { ColorPicker } from "./ColorPicker";
+import { PASTEL } from "./colors";
+import { Cat, TX_COLUMNS, Tx, emojiOf, pad, supabase } from "./lib";
 
 type Rule = { id: string; keyword: string; category_id: string };
 
@@ -29,11 +31,17 @@ export function SettingsView({
 }) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [newName, setNewName] = useState("");
-  const [newColor, setNewColor] = useState(PALETTE[8]);
+  const [newColor, setNewColor] = useState(PASTEL[30]);
   const [kw, setKw] = useState("");
   const [kwCat, setKwCat] = useState("");
   const [msg, setMsg] = useState("");
   const [exporting, setExporting] = useState(false);
+
+  // 기존 카테고리 색상 변경
+  const [editing, setEditing] = useState<Cat | null>(null);
+  const [editColor, setEditColor] = useState("#a0c4ff");
+  const [editError, setEditError] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
 
   const loadRules = useCallback(async () => {
     const { data, error } = await supabase
@@ -62,6 +70,29 @@ export function SettingsView({
       return;
     }
     setNewName("");
+    setMsg("");
+    onCatsChanged();
+  };
+
+  const openEdit = (c: Cat) => {
+    setEditing(c);
+    setEditColor(c.color ?? "#9ca3af");
+    setEditError("");
+  };
+
+  const saveColor = async () => {
+    if (!editing) return;
+    setEditBusy(true);
+    const { error } = await supabase
+      .from("categories")
+      .update({ color: editColor })
+      .eq("id", editing.id);
+    setEditBusy(false);
+    if (error) {
+      setEditError(error.message);
+      return;
+    }
+    setEditing(null);
     setMsg("");
     onCatsChanged();
   };
@@ -118,19 +149,20 @@ export function SettingsView({
         .select(TX_COLUMNS)
         .is("deleted_at", null)
         .order("occurred_at", { ascending: false })
+        .order("id")
         .range(from, from + 999);
       if (error || !data) {
         setMsg(error?.message ?? "내보내기에 실패했어요");
         setExporting(false);
         return;
       }
-      all.push(...(data as Tx[]));
+      all.push(...(data as unknown as Tx[]));
       if (data.length < 1000) break;
     }
 
     const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
     const lines = [
-      "날짜,시간,구분,가맹점,금액,카테고리,메모,출처",
+      "날짜,시간,구분,가맹점,금액,카테고리,메모,출처,태그",
       ...all.map((t) => {
         const d = new Date(t.occurred_at);
         return [
@@ -142,6 +174,7 @@ export function SettingsView({
           esc(catName.get(t.category_id ?? "") ?? ""),
           esc(t.memo ?? ""),
           t.source === "manual" ? "직접" : "알림",
+          esc((t.tags ?? []).map((g) => `#${g}`).join(" ")),
         ].join(",");
       }),
     ];
@@ -184,42 +217,45 @@ export function SettingsView({
         </p>
       )}
 
-      <Section title="카테고리 관리">
+      <Section title="카테고리 관리" desc="카테고리를 누르면 색상을 바꿀 수 있어요.">
         <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
           {cats.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 py-2.5">
-              <Badge emoji={emojiOf(c.name)} color={c.color ?? "#9ca3af"} size={36} />
-              <span className="flex-1 font-medium">{c.name}</span>
+            <li key={c.id} className="flex items-center gap-2 py-2.5">
+              <button
+                onClick={() => openEdit(c)}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                aria-label={`${c.name} 색상 변경`}
+              >
+                <Badge emoji={emojiOf(c.name)} color={c.color ?? "#9ca3af"} size={36} />
+                <span className="flex-1 truncate font-medium">{c.name}</span>
+                <span
+                  className="h-6 w-6 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15"
+                  style={{ background: c.color ?? "#9ca3af" }}
+                />
+              </button>
               <button
                 onClick={() => delCat(c)}
                 aria-label={`${c.name} 삭제`}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 active:bg-red-50 active:text-red-500"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-neutral-400 active:bg-red-50 active:text-red-500"
               >
                 <Trash2 size={18} />
               </button>
             </li>
           ))}
         </ul>
-        <div className="mt-4 space-y-3 rounded-2xl bg-neutral-50 p-3 dark:bg-neutral-800/50">
-          <input
-            className={inputCls.replace("bg-neutral-100", "bg-white")}
-            placeholder="새 카테고리 이름"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-          />
-          <div className="flex flex-wrap gap-2">
-            {PALETTE.map((p) => (
-              <button
-                key={p}
-                onClick={() => setNewColor(p)}
-                aria-label={`색상 ${p}`}
-                className={`h-8 w-8 rounded-full ring-offset-2 ring-offset-neutral-50 dark:ring-offset-neutral-900 ${
-                  newColor === p ? "ring-2 ring-neutral-900 dark:ring-white" : ""
-                }`}
-                style={{ background: p }}
-              />
-            ))}
+
+        <div className="mt-4 space-y-4 rounded-2xl bg-neutral-50 p-3 dark:bg-neutral-800/50">
+          <p className="text-sm font-semibold">새 카테고리</p>
+          <div className="flex items-center gap-3">
+            <Badge emoji={emojiOf(newName.trim())} color={newColor} size={44} />
+            <input
+              className={inputCls.replace("bg-neutral-100", "bg-white")}
+              placeholder="새 카테고리 이름"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+            />
           </div>
+          <ColorPicker value={newColor} onChange={setNewColor} />
           <button
             onClick={addCat}
             className={`${primaryBtn} flex w-full items-center justify-center gap-1.5`}
@@ -264,7 +300,7 @@ export function SettingsView({
             onChange={(e) => setKw(e.target.value)}
           />
           <select
-            className={`${inputCls.replace("bg-neutral-100", "bg-white")} [&>option]:text-black`}
+            className={inputCls.replace("bg-neutral-100", "bg-white")}
             value={kwCat}
             onChange={(e) => setKwCat(e.target.value)}
           >
@@ -299,6 +335,27 @@ export function SettingsView({
       </Section>
 
       <p className="pb-4 text-center text-xs text-neutral-400">차곡 · 차곡차곡 쌓이는 가계부</p>
+
+      {editing && (
+        <Sheet title={`${editing.name} 색상`} onClose={() => setEditing(null)}>
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <Badge emoji={emojiOf(editing.name)} color={editColor} size={48} />
+              <p className="font-semibold">{editing.name}</p>
+            </div>
+            <ColorPicker value={editColor} onChange={setEditColor} />
+            {editError && <p className="text-sm text-red-500">{editError}</p>}
+            <button
+              onClick={saveColor}
+              disabled={editBusy}
+              className={`${primaryBtn} w-full`}
+              style={{ backgroundImage: gradient }}
+            >
+              {editBusy ? "저장 중..." : "저장"}
+            </button>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

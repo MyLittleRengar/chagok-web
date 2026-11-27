@@ -35,6 +35,9 @@ import { StatsView } from "./StatsView";
 import { BudgetView } from "./BudgetView";
 import { SettingsView } from "./SettingsView";
 import { PrefsSection } from "./PrefsSection";
+import { TrashSection } from "./TrashSection";
+import { AccountSection } from "./AccountSection";
+import { Toast, ToastData } from "./Toast";
 import { TxSheet } from "./TxSheet";
 
 const APP_NAME = "차곡";
@@ -98,10 +101,18 @@ export default function App() {
   const [sheet, setSheet] = useState<{ tx: Tx | null } | null>(null);
   const [offline, setOffline] = useState(false);
   const [idleMin, setIdleMin] = useState(0);
+  const [toast, setToast] = useState<ToastData | null>(null);
 
   const uid = session?.user.id;
   const reqId = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastSeq = useRef(0);
+
+  const showToast = useCallback((msg: string, undo?: () => void) => {
+    toastSeq.current += 1;
+    setToast({ id: toastSeq.current, msg, undo });
+  }, []);
+  const closeToast = useCallback(() => setToast(null), []);
 
   // 로그아웃: 이 기기에 저장된 오프라인용 데이터도 함께 지움
   const signOut = useCallback(async () => {
@@ -283,7 +294,6 @@ export default function App() {
       else mark();
     };
 
-    // 앱을 다시 열었을 때 이미 시간이 지났으면 바로 로그아웃
     if (expired()) {
       signOut();
       return;
@@ -299,6 +309,45 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [uid, idleMin, signOut]);
+
+  // ── 삭제 / 복구 / 일괄 변경 ──
+  const restoreTx = async (ids: string[]) => {
+    const { error } = await supabase.from("transactions").update({ deleted_at: null }).in("id", ids);
+    if (error) {
+      showToast(`복구하지 못했어요: ${error.message}`);
+      return;
+    }
+    load();
+  };
+
+  const deleteTx = async (ids: string[]) => {
+    const { error } = await supabase
+      .from("transactions")
+      .update({ deleted_at: new Date().toISOString() })
+      .in("id", ids);
+    if (error) {
+      showToast(`삭제하지 못했어요: ${error.message}`);
+      return;
+    }
+    load();
+    showToast(
+      ids.length === 1 ? "내역을 삭제했어요" : `${ids.length}건을 삭제했어요`,
+      () => restoreTx(ids)
+    );
+  };
+
+  const bulkCategory = async (ids: string[], categoryId: string | null) => {
+    const { error } = await supabase
+      .from("transactions")
+      .update({ category_id: categoryId })
+      .in("id", ids);
+    if (error) {
+      showToast(`변경하지 못했어요: ${error.message}`);
+      return;
+    }
+    load();
+    showToast(`${ids.length}건의 카테고리를 바꿨어요`);
+  };
 
   // 목록에서 카테고리 바로 변경 + 규칙 학습
   const changeCategory = async (t: Tx, value: string) => {
@@ -496,6 +545,8 @@ export default function App() {
             )}
             {tab === "tx" && (
               <TxView
+                key={`${ym.y}-${ym.m}`}
+                ym={ym}
                 txs={txs}
                 cats={cats}
                 catMap={catMap}
@@ -503,6 +554,8 @@ export default function App() {
                 setFilter={setTxFilter}
                 onOpen={(t) => setSheet({ tx: t })}
                 onCat={changeCategory}
+                onBulkCategory={bulkCategory}
+                onBulkDelete={deleteTx}
               />
             )}
             {tab === "stats" &&
@@ -520,6 +573,7 @@ export default function App() {
             {tab === "settings" && (
               <div className="space-y-4">
                 <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
+                <TrashSection catMap={catMap} onRestored={load} />
                 <SettingsView
                   email={userEmail}
                   cats={cats}
@@ -529,6 +583,7 @@ export default function App() {
                   }}
                   onSignOut={signOut}
                 />
+                <AccountSection onDeleted={signOut} />
               </div>
             )}
           </div>
@@ -573,8 +628,11 @@ export default function App() {
           cats={cats}
           onClose={() => setSheet(null)}
           onSaved={load}
+          onDelete={(t) => deleteTx([t.id])}
         />
       )}
+
+      <Toast toast={toast} onClose={closeToast} />
     </div>
   );
 }

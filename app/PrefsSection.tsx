@@ -2,7 +2,14 @@
 import { useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { card } from "./ui";
-import { ThemePref, getThemePref, setIdleMinutes, setThemePref } from "./prefs";
+import {
+  ThemePref,
+  deviceIsDark,
+  getThemePref,
+  isDarkApplied,
+  setIdleMinutes,
+  setThemePref,
+} from "./prefs";
 
 const THEMES = [
   { id: "system", label: "기기 설정", icon: Monitor },
@@ -58,6 +65,8 @@ export function PrefsSection({
   onIdleChange: (m: number) => void;
 }) {
   const [theme, setTheme] = useState<ThemePref>(() => getThemePref());
+  const [applied, setApplied] = useState<boolean>(() => isDarkApplied());
+  const [device] = useState<boolean>(() => deviceIsDark());
 
   return (
     <section className={card}>
@@ -70,8 +79,12 @@ export function PrefsSection({
         onChange={(v) => {
           setTheme(v);
           setThemePref(v);
+          setApplied(isDarkApplied());
         }}
       />
+      <p className="mt-2 text-xs text-neutral-500">
+        현재 화면: <b>{applied ? "다크" : "라이트"}</b> · 기기 설정: <b>{device ? "다크" : "라이트"}</b>
+      </p>
 
       <p className="mb-2 mt-5 text-sm text-neutral-500">자동 로그아웃 (사용하지 않을 때)</p>
       <Segmented
