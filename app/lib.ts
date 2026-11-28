@@ -21,7 +21,14 @@ export type Tx = {
   tags?: string[] | null;
   card_name?: string | null;
 };
-export type Cat = { id: string; name: string; color: string | null; kind?: "expense" | "income" };
+export type Cat = {
+  id: string;
+  name: string;
+  color: string | null;
+  kind?: "expense" | "income";
+  emoji?: string | null;
+  sort_order?: number;
+};
 export type TxFilter = "all" | "expense" | "income" | "uncat" | "transfer";
 export type Tab = "home" | "tx" | "stats" | "budget" | "settings";
 export type DayStat = { idx: number; day: number; amount: number };
@@ -67,7 +74,14 @@ const EMOJI: Record<string, string> = {
   생활: "🏠", 의료: "💊", "문화/여가": "🎬", 구독: "📺", 기타: "✨",
   월급: "💼", 용돈: "🎁", 부수입: "💵", 이자: "🏦", 기타수입: "🪙",
 };
-export const emojiOf = (name?: string) => (name && EMOJI[name]) || "💳";
+// 사용자가 고른 이모지가 있으면 우선 사용
+const EMOJI_USER: Record<string, string> = {};
+export function setEmojiMap(list: { name: string; emoji?: string | null }[]) {
+  for (const k of Object.keys(EMOJI_USER)) delete EMOJI_USER[k];
+  for (const c of list) if (c.emoji) EMOJI_USER[c.name] = c.emoji;
+}
+export const builtinEmoji = (name?: string) => (name && EMOJI[name]) || "💳";
+export const emojiOf = (name?: string) => (name && (EMOJI_USER[name] || EMOJI[name])) || "💳";
 
 // 금액 가리기: 켜 두면 won()과 short()가 숫자를 가린 문자열을 돌려줌
 let MASK = false;

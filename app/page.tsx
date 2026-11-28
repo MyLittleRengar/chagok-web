@@ -30,6 +30,7 @@ import {
   supabase,
   Alias,
   fetchAll,
+  setEmojiMap, won,
 } from "./lib";
 import {
   StartDayContext,
@@ -71,6 +72,9 @@ import { AliasSection } from "./AliasSection";
 import { DetailContext, DetailTarget } from "./detail";
 import { DetailSheet } from "./DetailSheet";
 import { Override, SpentSnap, computeBudgets } from "./budget";
+import { HomeCardsSection } from "./HomeCardsSection";
+import { ShortcutsCard, ShortcutsSheet } from "./ShortcutsSheet";
+import { HomeLayout, defaultLayout, loadLayout, saveLayout } from "./homecards";
 
 const APP_NAME = "차곡";
 const TAGLINE = "차곡차곡 쌓이는 가계부";
@@ -142,6 +146,8 @@ export default function App() {
   const [cats, setCats] = useState<Cat[]>([]);
   const [aliases, setAliases] = useState<Alias[]>([]);
   const [detail, setDetail] = useState<DetailTarget | null>(null);
+  const [homeLayout, setHomeLayout] = useState<HomeLayout>(defaultLayout);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [ovr, setOvr] = useState<Override[]>([]);
   const [carryOn, setCarryOn] = useState(false);
   const [prevSpent, setPrevSpent] = useState<{ key: string; snap: SpentSnap } | null>(null);
@@ -187,6 +193,7 @@ export default function App() {
     setStartDay(s);
     setYm(currentYM(s));
     setIdleMin(getIdleMinutes());
+    setHomeLayout(loadLayout());
     const m = getMaskPref();
     setMask(m);
     setMaskOn(m);
@@ -256,22 +263,28 @@ export default function App() {
     setMaskOn(v);
   };
 
+  const applyCats = useCallback((list: Cat[]) => {
+    setEmojiMap(list);
+    setCats(list);
+  }, []);
+
   const loadCats = useCallback(async () => {
     if (!uid) return;
     const { data, error } = await supabase
       .from("categories")
-      .select("id, name, color, kind")
+      .select("id, name, color, kind, emoji, sort_order")
+      .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
     if (error) {
       if (isNetworkError(error.message)) {
         const c = readCache<Cat[]>(uid, "cats");
-        if (c) setCats(c.data);
+        if (c) applyCats(c.data);
       } else console.error("카테고리 오류:", error);
       return;
     }
     saveCache(uid, "cats", data ?? []);
-    setCats((data ?? []) as Cat[]);
-  }, [uid]);
+    applyCats((data ?? []) as Cat[]);
+  }, [uid, applyCats]);
 
   const loadBudgets = useCallback(async () => {
     if (!uid) return;
@@ -401,7 +414,13 @@ export default function App() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "transactions" },
-        () => {
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            const r = payload.new as { merchant?: string; amount?: number; source?: string; type?: string };
+            if (r.source === "notification" && r.type !== "transfer" && r.merchant) {
+              showToast(`💳 새 결제 ${r.merchant} ${won(Number(r.amount ?? 0))}`);
+            }
+          }
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => loadRef.current(), 300);
         }
@@ -411,7 +430,7 @@ export default function App() {
       if (timer.current) clearTimeout(timer.current);
       supabase.removeChannel(channel);
     };
-  }, [uid]);
+  }, [uid, showToast]);
 
   // 자동 로그아웃 (설정한 시간 동안 사용이 없을 때)
   useEffect(() => {
@@ -590,6 +609,42 @@ export default function App() {
     setTab("tx");
   };
 
+  const changeLayout = (l: HomeLayout) => {
+    saveLayout(l);
+    setHomeLayout(l);
+  };
+
+  // PC 단축키 (입력 중이거나 창이 열려 있으면 동작하지 않음)
+  useEffect(() => {
+    if (!uid) return;
+    const tabs: Tab[] = ["home", "tx", "stats", "budget", "settings"];
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable)) return;
+      if (sheet || detail || helpOpen) return;
+      if (e.code === "KeyN") {
+        e.preventDefault();
+        setSheet({ tx: null });
+      } else if (e.code === "Slash" && e.shiftKey) {
+        e.preventDefault();
+        setHelpOpen(true);
+      } else if (e.code === "Slash") {
+        e.preventDefault();
+        setTab("tx");
+        setTimeout(() => document.getElementById("tx-search")?.focus(), 80);
+      } else if (e.key === "ArrowLeft" && tab !== "settings") {
+        setYm((prev) => (prev ? shiftYM(prev, -1) : prev));
+      } else if (e.key === "ArrowRight" && tab !== "settings" && !stats.isCurrent) {
+        setYm((prev) => (prev ? shiftYM(prev, 1) : prev));
+      } else if (/^Digit[1-5]$/.test(e.code)) {
+        setTab(tabs[Number(e.code.slice(5)) - 1]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [uid, sheet, detail, helpOpen, tab, stats.isCurrent]);
+
   // ── 로딩 ──
   if (!authReady || !ym) {
     return (
@@ -766,6 +821,7 @@ export default function App() {
                       onCat={changeCategory}
                       goTx={goTx}
                       goBudget={() => setTab("budget")}
+                      layout={homeLayout}
                       insight={
                         offline ? null : (
                           <InsightCard ym={ym} stats={stats} budgets={effBudgets} catMap={catMap} />
@@ -820,6 +876,8 @@ export default function App() {
                     <div className="grid items-start gap-4 xl:grid-cols-2">
                       <div className="space-y-4">
                         <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
+                        <HomeCardsSection layout={homeLayout} onChange={changeLayout} />
+                        <ShortcutsCard />
                         <PeriodSection startDay={startDay} onChange={changeStartDay} />
                         <AliasSection aliases={aliases} onChanged={loadAliases} />
                         <PasswordSection email={userEmail} />
@@ -892,6 +950,7 @@ export default function App() {
               />
             )}
 
+            {helpOpen && <ShortcutsSheet onClose={() => setHelpOpen(false)} />}
             <Toast toast={toast} onClose={closeToast} />
           </div>
         </DetailContext.Provider>

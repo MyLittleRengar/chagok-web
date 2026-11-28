@@ -5,6 +5,7 @@ import { Badge, Sheet, card, gradient, inputCls, primaryBtn } from "./ui";
 import { ColorPicker } from "./ColorPicker";
 import { PASTEL } from "./colors";
 import { Cat, TX_COLUMNS, Tx, emojiOf, pad, supabase } from "./lib";
+import { CategoryManager } from "./CategoryManager";
 
 type Rule = { id: string; keyword: string; category_id: string };
 
@@ -218,74 +219,7 @@ export function SettingsView({
         </p>
       )}
 
-      <Section title="카테고리 관리" desc="카테고리를 누르면 색상을 바꿀 수 있어요.">
-        <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
-          {cats.map((c) => (
-            <li key={c.id} className="flex items-center gap-2 py-2.5">
-              <button
-                onClick={() => openEdit(c)}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                aria-label={`${c.name} 색상 변경`}
-              >
-                <Badge emoji={emojiOf(c.name)} color={c.color ?? "#9ca3af"} size={36} />
-                <span className="flex-1 truncate font-medium">
-                  {c.name}
-                  {c.kind === "income" && (
-                    <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
-                      수입
-                    </span>
-                  )}
-                </span>
-                <span
-                  className="h-6 w-6 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15"
-                  style={{ background: c.color ?? "#9ca3af" }}
-                />
-              </button>
-              <button
-                onClick={() => delCat(c)}
-                aria-label={`${c.name} 삭제`}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-neutral-400 active:bg-red-50 active:text-red-500"
-              >
-                <Trash2 size={18} />
-              </button>
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-4 space-y-4 rounded-2xl bg-neutral-50 p-3 dark:bg-neutral-800/50">
-          <p className="text-sm font-semibold">새 카테고리</p>
-          <div className="flex items-center gap-3">
-            <Badge emoji={emojiOf(newName.trim())} color={newColor} size={44} />
-            <input
-              className={inputCls.replace("bg-neutral-100", "bg-white")}
-              placeholder="새 카테고리 이름"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-2 rounded-2xl bg-neutral-100 p-1 dark:bg-neutral-800">
-            {(["expense", "income"] as const).map((k) => (
-              <button
-                key={k}
-                onClick={() => setNewKind(k)}
-                className={`h-10 rounded-xl text-sm font-semibold transition ${
-                  newKind === k ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"
-                }`}
-              >
-                {k === "expense" ? "지출 카테고리" : "수입 카테고리"}
-              </button>
-            ))}
-          </div>
-          <ColorPicker value={newColor} onChange={setNewColor} />
-          <button
-            onClick={addCat}
-            className={`${primaryBtn} flex w-full items-center justify-center gap-1.5`}
-            style={{ backgroundImage: gradient }}
-          >
-            <Plus size={18} /> 카테고리 추가
-          </button>
-        </div>
-      </Section>
+      <CategoryManager cats={cats} onChanged={onCatsChanged} />
 
       <Section
         title="자동 분류 규칙"
@@ -357,26 +291,6 @@ export function SettingsView({
 
       <p className="pb-4 text-center text-xs text-neutral-400">차곡 · 차곡차곡 쌓이는 가계부</p>
 
-      {editing && (
-        <Sheet title={`${editing.name} 색상`} onClose={() => setEditing(null)}>
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <Badge emoji={emojiOf(editing.name)} color={editColor} size={48} />
-              <p className="font-semibold">{editing.name}</p>
-            </div>
-            <ColorPicker value={editColor} onChange={setEditColor} />
-            {editError && <p className="text-sm text-red-500">{editError}</p>}
-            <button
-              onClick={saveColor}
-              disabled={editBusy}
-              className={`${primaryBtn} w-full`}
-              style={{ backgroundImage: gradient }}
-            >
-              {editBusy ? "저장 중..." : "저장"}
-            </button>
-          </div>
-        </Sheet>
-      )}
     </div>
   );
 }

@@ -48,14 +48,14 @@ export function TxView({
 }: Props) {
   const s = useStartDay();
   const aliases = useAliases();
-    // 필터에 맞는 카테고리만 보여줌 (수입 필터는 수입 카테고리, 지출·미분류는 지출 카테고리)
-    const incomeCats = useMemo(() => cats.filter((c) => c.kind === "income"), [cats]);
-    const expenseCats = useMemo(() => cats.filter((c) => c.kind !== "income"), [cats]);
-  
-    // 필터를 바꾸면 선택해 둔 카테고리 조건을 초기화
-    useEffect(() => {
-      setCatFilter("");
-    }, [filter]);
+  // 필터에 맞는 카테고리만 보여줌 (수입 필터는 수입 카테고리, 지출·미분류는 지출 카테고리)
+  const incomeCats = useMemo(() => cats.filter((c) => c.kind === "income"), [cats]);
+  const expenseCats = useMemo(() => cats.filter((c) => c.kind !== "income"), [cats]);
+
+  // 필터를 바꾸면 선택해 둔 카테고리 조건을 초기화
+  useEffect(() => {
+    setCatFilter("");
+  }, [filter]);
   const [mode, setMode] = useState<"list" | "calendar">("list");
   const [scope, setScope] = useState<"month" | "all">("month");
   const [q, setQ] = useState("");
@@ -251,6 +251,7 @@ export function TxView({
               className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400"
             />
             <input
+              id="tx-search"
               className="h-12 w-full rounded-2xl bg-white pl-11 pr-4 text-base outline-none ring-1 ring-black/5 focus:ring-indigo-500 dark:bg-neutral-900 dark:ring-white/10"
               placeholder="가맹점, 메모, #태그 검색"
               value={q}
@@ -264,11 +265,10 @@ export function TxView({
           <button
             onClick={() => setShowAdv((v) => !v)}
             aria-label="필터와 정렬"
-            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1 transition ${
-              showAdv || advCount > 0
+            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1 transition ${showAdv || advCount > 0
                 ? "bg-indigo-600 text-white ring-indigo-600"
                 : "bg-white text-neutral-500 ring-black/5 dark:bg-neutral-900 dark:ring-white/10"
-            }`}
+              }`}
           >
             <SlidersHorizontal size={18} />
             {advCount > 0 && (
@@ -293,11 +293,10 @@ export function TxView({
                 if (id === "calendar") setScope("month");
                 exitSelect();
               }}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
-                mode === id
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${mode === id
                   ? "bg-indigo-600 text-white"
                   : "text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
-              }`}
+                }`}
             >
               <Icon size={18} />
             </button>

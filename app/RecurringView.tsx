@@ -392,7 +392,7 @@ export function RecurringView({
                           <span
                             className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE[st.tone]}`}
                           >
-                            {st.text}
+                            {st.text} 
                           </span>
                         ) : null;
                       })()}
