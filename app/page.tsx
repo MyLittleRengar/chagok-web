@@ -28,6 +28,7 @@ import {
   pad,
   setMask,
   supabase,
+  Alias,
 } from "./lib";
 import {
   StartDayContext,
@@ -64,6 +65,8 @@ import { TrashSection } from "./TrashSection";
 import { AccountSection } from "./AccountSection";
 import { Toast, ToastData } from "./Toast";
 import { TxSheet } from "./TxSheet";
+import { AliasContext } from "./alias";
+import { AliasSection } from "./AliasSection";
 
 const APP_NAME = "차곡";
 const TAGLINE = "차곡차곡 쌓이는 가계부";
@@ -133,6 +136,7 @@ export default function App() {
 
   const [txs, setTxs] = useState<Tx[]>([]);
   const [cats, setCats] = useState<Cat[]>([]);
+  const [aliases, setAliases] = useState<Alias[]>([]);
   const [budgets, setBudgets] = useState<Record<string, number>>({});
   const [ym, setYm] = useState<YM | null>(null);
   const [startDay, setStartDay] = useState(1);
@@ -247,7 +251,7 @@ export default function App() {
     if (!uid) return;
     const { data, error } = await supabase
       .from("categories")
-      .select("id, name, color")
+      .select("id, name, color, kind")
       .order("created_at", { ascending: true });
     if (error) {
       if (isNetworkError(error.message)) {
@@ -281,6 +285,16 @@ export default function App() {
     loadCats();
     loadBudgets();
   }, [uid, loadCats, loadBudgets]);
+
+  const loadAliases = useCallback(async () => {
+    if (!uid) return;
+    const { data, error } = await supabase.from("merchant_aliases").select("id, keyword, alias");
+    if (!error) setAliases((data ?? []) as Alias[]);
+  }, [uid]);
+
+  useEffect(() => {
+    loadAliases();
+  }, [loadAliases]);
 
   // 선택한 기간의 거래 조회 (인터넷이 끊기면 이 기기에 저장된 마지막 내용을 보여줌)
   const load = useCallback(async () => {
@@ -455,6 +469,19 @@ export default function App() {
     showToast(`${ids.length}건의 카테고리를 바꿨어요`);
   };
 
+  const bulkType = async (ids: string[], type: "expense" | "transfer") => {
+    const patch = type === "transfer" ? { type, category_id: null } : { type };
+    const { error } = await supabase.from("transactions").update(patch).in("id", ids);
+    if (error) {
+      showToast(`변경하지 못했어요: ${error.message}`);
+      return;
+    }
+    load();
+    showToast(
+      type === "transfer" ? `${ids.length}건을 이체로 표시했어요` : `${ids.length}건의 이체 표시를 해제했어요`
+    );
+  };
+
   // 목록에서 카테고리 바로 변경 + 규칙 학습
   const changeCategory = async (t: Tx, value: string) => {
     const categoryId = value === "" ? null : value;
@@ -468,7 +495,7 @@ export default function App() {
       load();
       return;
     }
-    if (categoryId) await learnRule(t.merchant, categoryId);
+    if (categoryId) await learnRule(t.merchant, categoryId, t.type === "income" ? "income" : "expense");
     load();
   };
 
@@ -549,224 +576,228 @@ export default function App() {
 
   return (
     <StartDayContext.Provider value={startDay}>
-      <div className="min-h-dvh bg-[#f6f7fb] text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
-        {/* 사이드바 (PC) */}
-        <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-black/5 bg-white/70 p-5 backdrop-blur-xl lg:flex dark:border-white/10 dark:bg-neutral-900/60">
-          <div className="mb-8 flex items-center gap-3 px-2">
-            <Logo size={36} />
-            <div>
-              <p className="text-lg font-extrabold leading-tight tracking-tight">{APP_NAME}</p>
-              <p className="text-[11px] text-neutral-500">{TAGLINE}</p>
+      <AliasContext.Provider value={aliases}>
+        <div className="min-h-dvh bg-[#f6f7fb] text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+          {/* 사이드바 (PC) */}
+          <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-black/5 bg-white/70 p-5 backdrop-blur-xl lg:flex dark:border-white/10 dark:bg-neutral-900/60">
+            <div className="mb-8 flex items-center gap-3 px-2">
+              <Logo size={36} />
+              <div>
+                <p className="text-lg font-extrabold leading-tight tracking-tight">{APP_NAME}</p>
+                <p className="text-[11px] text-neutral-500">{TAGLINE}</p>
+              </div>
             </div>
-          </div>
 
-          <nav className="flex-1 space-y-1">
-            {NAV.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => setTab(id)}
-                className={`flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium transition ${tab === id
-                  ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
-                  : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-                  }`}
-              >
-                <Icon size={20} />
-                <span className="flex-1 text-left">{label}</span>
-                {id === "tx" && stats.uncatCount > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
-                    {stats.uncatCount}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
+            <nav className="flex-1 space-y-1">
+              {NAV.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => setTab(id)}
+                  className={`flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium transition ${tab === id
+                    ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
+                    : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                    }`}
+                >
+                  <Icon size={20} />
+                  <span className="flex-1 text-left">{label}</span>
+                  {id === "tx" && stats.uncatCount > 0 && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                      {stats.uncatCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
 
-          <button
-            onClick={openAdd}
-            className={`${primaryBtn} mb-4 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/25`}
-            style={{ backgroundImage: gradient }}
-          >
-            <Plus size={20} /> 내역 추가
-          </button>
-
-          <div className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-800">
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+            <button
+              onClick={openAdd}
+              className={`${primaryBtn} mb-4 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/25`}
               style={{ backgroundImage: gradient }}
             >
-              {userEmail.slice(0, 1).toUpperCase()}
-            </div>
-            <p className="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
-              {userEmail}
-            </p>
-            <button
-              onClick={signOut}
-              aria-label="로그아웃"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-500 hover:bg-white dark:hover:bg-neutral-700"
-            >
-              <LogOut size={16} />
+              <Plus size={20} /> 내역 추가
             </button>
-          </div>
-        </aside>
 
-        <div className="lg:pl-64">
-          {/* 상단 바 */}
-          <header className="sticky top-0 z-10 bg-[#f6f7fb]/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:bg-neutral-950/80">
-            <div className={`mx-auto flex ${WIDTH[tab]} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}>
-              <div className="flex items-center gap-2 lg:hidden">
-                <Logo size={30} />
-                <span className="text-lg font-extrabold tracking-tight">{APP_NAME}</span>
+            <div className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-800">
+              <div
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                style={{ backgroundImage: gradient }}
+              >
+                {userEmail.slice(0, 1).toUpperCase()}
               </div>
-              <h1 className="hidden text-2xl font-extrabold tracking-tight lg:block">{TITLES[tab]}</h1>
-              <div className="flex items-center gap-1">
-                {tab !== "settings" && (
-                  <MonthSwitch
-                    ym={ym}
-                    sub={rangeText(ym, startDay)}
-                    isCurrent={stats.isCurrent}
-                    onMove={moveMonth}
-                  />
-                )}
-                <button
-                  onClick={toggleMask}
-                  aria-label={maskOn ? "금액 보이기" : "금액 가리기"}
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
-                >
-                  {maskOn ? <EyeOff size={19} /> : <Eye size={19} />}
-                </button>
-              </div>
+              <p className="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
+                {userEmail}
+              </p>
+              <button
+                onClick={signOut}
+                aria-label="로그아웃"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-500 hover:bg-white dark:hover:bg-neutral-700"
+              >
+                <LogOut size={16} />
+              </button>
             </div>
-          </header>
+          </aside>
 
-          <main className={`mx-auto ${WIDTH[tab]} p-4 pb-32 lg:px-8 lg:pb-12`}>
-            {offline && (
-              <div className="mb-4 flex items-start gap-2 rounded-2xl bg-neutral-900 px-4 py-3 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">
-                <WifiOff size={16} className="mt-0.5 shrink-0" />
-                <span>오프라인이에요. 마지막으로 저장된 내용을 보여드려요. 수정은 온라인에서만 가능해요.</span>
+          <div className="lg:pl-64">
+            {/* 상단 바 */}
+            <header className="sticky top-0 z-10 bg-[#f6f7fb]/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:bg-neutral-950/80">
+              <div className={`mx-auto flex ${WIDTH[tab]} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}>
+                <div className="flex items-center gap-2 lg:hidden">
+                  <Logo size={30} />
+                  <span className="text-lg font-extrabold tracking-tight">{APP_NAME}</span>
+                </div>
+                <h1 className="hidden text-2xl font-extrabold tracking-tight lg:block">{TITLES[tab]}</h1>
+                <div className="flex items-center gap-1">
+                  {tab !== "settings" && (
+                    <MonthSwitch
+                      ym={ym}
+                      sub={rangeText(ym, startDay)}
+                      isCurrent={stats.isCurrent}
+                      onMove={moveMonth}
+                    />
+                  )}
+                  <button
+                    onClick={toggleMask}
+                    aria-label={maskOn ? "금액 보이기" : "금액 가리기"}
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
+                  >
+                    {maskOn ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
+                </div>
               </div>
-            )}
+            </header>
 
-            <div key={tab}>
-              {tab === "home" && (
-                <HomeView
-                  ym={ym}
-                  stats={stats}
-                  txs={txs}
-                  cats={cats}
-                  catMap={catMap}
-                  budgets={budgets}
-                  onOpen={(t) => setSheet({ tx: t })}
-                  onCat={changeCategory}
-                  goTx={goTx}
-                  goBudget={() => setTab("budget")}
-                  insight={
-                    offline ? null : (
-                      <InsightCard ym={ym} stats={stats} budgets={budgets} catMap={catMap} />
-                    )
-                  }
-                />
-              )}
-              {tab === "tx" && (
-                <TxView
-                  key={`${startDay}-${ym.y}-${ym.m}`}
-                  ym={ym}
-                  txs={txs}
-                  cats={cats}
-                  catMap={catMap}
-                  filter={txFilter}
-                  setFilter={setTxFilter}
-                  onOpen={(t) => setSheet({ tx: t })}
-                  onCat={changeCategory}
-                  onBulkCategory={bulkCategory}
-                  onBulkDelete={deleteTx}
-                />
-              )}
-              {tab === "stats" &&
-                (offline ? (
-                  <div className={`${card} py-14 text-center text-neutral-500`}>
-                    <WifiOff size={28} className="mx-auto" />
-                    <p className="mt-3 text-sm">통계는 온라인에서만 볼 수 있어요</p>
-                  </div>
-                ) : (
-                  <StatsView ym={ym} txs={txs} stats={stats} catMap={catMap} />
-                ))}
-              {tab === "budget" && (
-                <PlanView
-                  cats={cats}
-                  catMap={catMap}
-                  stats={stats}
-                  budgets={budgets}
-                  onBudgetSaved={loadBudgets}
-                  onChanged={load}
-                />
-              )}
-              {tab === "settings" && (
-                <div className="grid items-start gap-4 xl:grid-cols-2">
-                  <div className="space-y-4">
-                    <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
-                    <PeriodSection startDay={startDay} onChange={changeStartDay} />
-                    <PasswordSection email={userEmail} />
-                    <TrashSection catMap={catMap} onRestored={load} />
-                    <AccountSection onDeleted={signOut} />
-                  </div>
-                  <SettingsView
-                    email={userEmail}
-                    cats={cats}
-                    onCatsChanged={() => {
-                      loadCats();
-                      load();
-                    }}
-                    onSignOut={signOut}
-                  />
+            <main className={`mx-auto ${WIDTH[tab]} p-4 pb-32 lg:px-8 lg:pb-12`}>
+              {offline && (
+                <div className="mb-4 flex items-start gap-2 rounded-2xl bg-neutral-900 px-4 py-3 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">
+                  <WifiOff size={16} className="mt-0.5 shrink-0" />
+                  <span>오프라인이에요. 마지막으로 저장된 내용을 보여드려요. 수정은 온라인에서만 가능해요.</span>
                 </div>
               )}
-            </div>
-          </main>
-        </div>
 
-        {/* 추가 버튼 (폰) */}
-        <button
-          onClick={openAdd}
-          aria-label="내역 추가"
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl shadow-indigo-500/40 active:scale-95 lg:hidden"
-          style={{ backgroundImage: gradient }}
-        >
-          <Plus size={26} />
-        </button>
-
-        {/* 하단 탭바 (폰) */}
-        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-neutral-900/85">
-          <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
-            {NAV.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => setTab(id)}
-                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${tab === id ? "text-indigo-600 dark:text-indigo-300" : "text-neutral-400"
-                  }`}
-              >
-                <Icon size={22} strokeWidth={tab === id ? 2.4 : 2} />
-                {label}
-                {id === "tx" && stats.uncatCount > 0 && (
-                  <span className="absolute right-[28%] top-2.5 h-2 w-2 rounded-full bg-amber-500" />
+              <div key={tab}>
+                {tab === "home" && (
+                  <HomeView
+                    ym={ym}
+                    stats={stats}
+                    txs={txs}
+                    cats={cats}
+                    catMap={catMap}
+                    budgets={budgets}
+                    onOpen={(t) => setSheet({ tx: t })}
+                    onCat={changeCategory}
+                    goTx={goTx}
+                    goBudget={() => setTab("budget")}
+                    insight={
+                      offline ? null : (
+                        <InsightCard ym={ym} stats={stats} budgets={budgets} catMap={catMap} />
+                      )
+                    }
+                  />
                 )}
-              </button>
-            ))}
+                {tab === "tx" && (
+                  <TxView
+                    key={`${startDay}-${ym.y}-${ym.m}`}
+                    ym={ym}
+                    txs={txs}
+                    cats={cats}
+                    catMap={catMap}
+                    filter={txFilter}
+                    setFilter={setTxFilter}
+                    onOpen={(t) => setSheet({ tx: t })}
+                    onCat={changeCategory}
+                    onBulkCategory={bulkCategory}
+                    onBulkDelete={deleteTx}
+                    onBulkType={bulkType}
+                  />
+                )}
+                {tab === "stats" &&
+                  (offline ? (
+                    <div className={`${card} py-14 text-center text-neutral-500`}>
+                      <WifiOff size={28} className="mx-auto" />
+                      <p className="mt-3 text-sm">통계는 온라인에서만 볼 수 있어요</p>
+                    </div>
+                  ) : (
+                    <StatsView ym={ym} txs={txs} stats={stats} catMap={catMap} />
+                  ))}
+                {tab === "budget" && (
+                  <PlanView
+                    cats={cats}
+                    catMap={catMap}
+                    stats={stats}
+                    budgets={budgets}
+                    onBudgetSaved={loadBudgets}
+                    onChanged={load}
+                  />
+                )}
+                {tab === "settings" && (
+                  <div className="grid items-start gap-4 xl:grid-cols-2">
+                    <div className="space-y-4">
+                      <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
+                      <PeriodSection startDay={startDay} onChange={changeStartDay} />
+                      <AliasSection aliases={aliases} onChanged={loadAliases} />
+                      <PasswordSection email={userEmail} />
+                      <TrashSection catMap={catMap} onRestored={load} />
+                      <AccountSection onDeleted={signOut} />
+                    </div>
+                    <SettingsView
+                      email={userEmail}
+                      cats={cats}
+                      onCatsChanged={() => {
+                        loadCats();
+                        load();
+                      }}
+                      onSignOut={signOut}
+                    />
+                  </div>
+                )}
+              </div>
+            </main>
           </div>
-        </nav>
 
-        {sheet && (
-          <TxSheet
-            key={sheet.tx?.id ?? "new"}
-            tx={sheet.tx}
-            cats={cats}
-            onClose={() => setSheet(null)}
-            onSaved={load}
-            onDelete={(t) => deleteTx([t.id])}
-          />
-        )}
+          {/* 추가 버튼 (폰) */}
+          <button
+            onClick={openAdd}
+            aria-label="내역 추가"
+            className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl shadow-indigo-500/40 active:scale-95 lg:hidden"
+            style={{ backgroundImage: gradient }}
+          >
+            <Plus size={26} />
+          </button>
 
-        <Toast toast={toast} onClose={closeToast} />
-      </div>
+          {/* 하단 탭바 (폰) */}
+          <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-neutral-900/85">
+            <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+              {NAV.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => setTab(id)}
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${tab === id ? "text-indigo-600 dark:text-indigo-300" : "text-neutral-400"
+                    }`}
+                >
+                  <Icon size={22} strokeWidth={tab === id ? 2.4 : 2} />
+                  {label}
+                  {id === "tx" && stats.uncatCount > 0 && (
+                    <span className="absolute right-[28%] top-2.5 h-2 w-2 rounded-full bg-amber-500" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </nav>
+
+          {sheet && (
+            <TxSheet
+              key={sheet.tx?.id ?? "new"}
+              tx={sheet.tx}
+              cats={cats}
+              onClose={() => setSheet(null)}
+              onSaved={load}
+              onDelete={(t) => deleteTx([t.id])}
+            />
+          )}
+
+          <Toast toast={toast} onClose={closeToast} />
+        </div>
+      </AliasContext.Provider>
     </StartDayContext.Provider>
   );
 }

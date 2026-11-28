@@ -9,7 +9,7 @@ import { ChartTip } from "./ChartTip";
 
 type Row = {
   amount: number;
-  type: "expense" | "income";
+  type: "expense" | "income" | "transfer";
   occurred_at: string;
   category_id: string | null;
 };
@@ -58,6 +58,7 @@ export function AnnualView({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> })
     const catSum = new Map<string, number>();
     let income = 0;
     for (const r of rows) {
+      if (r.type === "transfer") continue;
       const p = periodOf(new Date(r.occurred_at), s);
       if (r.type === "income") {
         if (p.y === year) income += r.amount;

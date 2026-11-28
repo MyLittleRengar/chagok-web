@@ -12,7 +12,7 @@ export const supabase = createClient(
 export type Tx = {
   id: string;
   amount: number;
-  type: "expense" | "income";
+  type: "expense" | "income" | "transfer";
   merchant: string;
   category_id: string | null;
   occurred_at: string;
@@ -21,9 +21,9 @@ export type Tx = {
   tags?: string[] | null;
   card_name?: string | null;
 };
-export type Cat = { id: string; name: string; color: string | null };
+export type Cat = { id: string; name: string; color: string | null; kind?: "expense" | "income" };
+export type TxFilter = "all" | "expense" | "income" | "uncat" | "transfer";
 export type Tab = "home" | "tx" | "stats" | "budget" | "settings";
-export type TxFilter = "all" | "expense" | "income" | "uncat";
 export type DayStat = { idx: number; day: number; amount: number };
 export type CatStat = { key: string; name: string; color: string; sum: number };
 export type Group = { key: string; label: string; spend: number; items: Tx[] };
@@ -65,6 +65,7 @@ export const PALETTE = [
 const EMOJI: Record<string, string> = {
   식비: "🍚", 카페: "☕", 편의점: "🏪", 교통: "🚇", 쇼핑: "🛍️",
   생활: "🏠", 의료: "💊", "문화/여가": "🎬", 구독: "📺", 기타: "✨",
+  월급: "💼", 용돈: "🎁", 부수입: "💵", 이자: "🏦", 기타수입: "🪙",
 };
 export const emojiOf = (name?: string) => (name && EMOJI[name]) || "💳";
 
@@ -170,6 +171,7 @@ export function computeStats(
   let todaySpent = 0;
 
   for (const t of txs) {
+    if (t.type === "transfer") continue;
     if (t.type === "income") {
       income += t.amount;
       continue;
@@ -233,7 +235,11 @@ export function groupTxs(list: Tx[]): Group[] {
 }
 
 // 카테고리를 지정하면 규칙으로 저장하고, 같은 가맹점의 미분류 내역도 채움
-export async function learnRule(merchant: string, categoryId: string) {
+export async function learnRule(
+  merchant: string,
+  categoryId: string,
+  type: "expense" | "income" = "expense"
+) {
   if (!merchant || merchant === UNKNOWN) return;
   const { error } = await supabase
     .from("category_rules")
@@ -243,7 +249,23 @@ export async function learnRule(merchant: string, categoryId: string) {
     .from("transactions")
     .update({ category_id: categoryId })
     .eq("merchant", merchant)
+    .eq("type", type)
     .is("category_id", null)
     .is("deleted_at", null);
   if (e2) console.error("일괄 분류 오류:", e2);
+  
+}
+
+export type Alias = { id: string; keyword: string; alias: string };
+
+// 키워드가 가맹점 이름에 들어 있으면 별칭으로 바꿔 보여줌 (긴 키워드 우선)
+export function applyAlias(merchant: string, aliases: Alias[]): string {
+  const m = merchant.toLowerCase();
+  let best: Alias | null = null;
+  for (const a of aliases) {
+    if (m.includes(a.keyword.toLowerCase()) && (!best || a.keyword.length > best.keyword.length)) {
+      best = a;
+    }
+  }
+  return best ? best.alias : merchant;
 }

@@ -1,7 +1,8 @@
 "use client";
 import { Check } from "lucide-react";
 import { Badge } from "./ui";
-import { Cat, Tx, emojiOf, won } from "./lib";
+import { Cat, Tx, applyAlias, emojiOf, won } from "./lib";
+import { useAliases } from "./alias";
 
 export function TxRow({
   tx,
@@ -22,8 +23,14 @@ export function TxRow({
   selected?: boolean;
   onToggle?: (id: string) => void;
 }) {
+  const aliases = useAliases();
   const income = tx.type === "income";
+  const transfer = tx.type === "transfer";
   const tags = tx.tags ?? [];
+  const name = applyAlias(tx.merchant, aliases);
+  const options = cats.filter((c) => (income ? c.kind === "income" : c.kind !== "income"));
+  const emoji = transfer ? "🔁" : income ? (cat ? emojiOf(cat.name) : "💰") : emojiOf(cat?.name);
+
   return (
     <li
       onClick={() => (selectMode ? onToggle?.(tx.id) : onOpen(tx))}
@@ -42,9 +49,11 @@ export function TxRow({
           {selected && <Check size={14} strokeWidth={3} />}
         </span>
       )}
-      <Badge emoji={income ? "💰" : emojiOf(cat?.name)} color={cat?.color ?? "#9ca3af"} />
+      <Badge emoji={emoji} color={transfer ? "#9ca3af" : (cat?.color ?? "#9ca3af")} />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{tx.merchant}</p>
+        <p className="truncate font-medium" title={tx.merchant}>
+          {name}
+        </p>
         <div className="mt-1 flex items-center gap-2 text-xs text-neutral-500">
           <span className="tabular-nums">
             {new Date(tx.occurred_at).toLocaleTimeString("ko-KR", {
@@ -53,14 +62,17 @@ export function TxRow({
               hour12: false,
             })}
           </span>
+          {transfer && (
+            <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">이체</span>
+          )}
           {tx.source === "manual" && (
             <span className="rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">직접</span>
           )}
-          {!income && !selectMode && (
+          {!transfer && !selectMode && (
             <select
               onClick={(e) => e.stopPropagation()}
-              className={`h-8 max-w-32 rounded-full border-0 px-2.5 text-base sm:h-7 sm:text-xs [&>option]:text-black ${
-                tx.category_id
+              className={`h-8 max-w-32 rounded-full border-0 px-2.5 text-base sm:h-7 sm:text-xs ${
+                tx.category_id || income
                   ? "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
                   : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
               }`}
@@ -68,14 +80,14 @@ export function TxRow({
               onChange={(e) => onCat(tx, e.target.value)}
             >
               <option value="">미분류</option>
-              {cats.map((c) => (
+              {options.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
           )}
-          {!income && selectMode && (
+          {!transfer && selectMode && (
             <span className="rounded-full bg-neutral-100 px-2.5 py-1 dark:bg-neutral-800">
               {cat?.name ?? "미분류"}
             </span>
@@ -89,10 +101,10 @@ export function TxRow({
       </div>
       <p
         className={`shrink-0 font-semibold tabular-nums ${
-          income ? "text-blue-600 dark:text-blue-400" : ""
+          income ? "text-blue-600 dark:text-blue-400" : transfer ? "text-neutral-500" : ""
         }`}
       >
-        {income ? "+" : "-"}
+        {income ? "+" : transfer ? "" : "-"}
         {won(tx.amount)}
       </p>
     </li>

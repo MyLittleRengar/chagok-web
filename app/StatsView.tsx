@@ -8,7 +8,7 @@ import { Cat, Stats, Tx, YM, cardLabel, emojiOf, fetchAll, supabase, won } from 
 import { periodEnd, periodOf, periodStart, shiftYM, useStartDay } from "./period";
 import { ChartTip } from "./ChartTip";
 
-type Row = { amount: number; type: "expense" | "income"; occurred_at: string };
+type Row = { amount: number; type: "expense" | "income" | "transfer"; occurred_at: string };
 type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat> };
 
 function MonthlyStats({ ym, txs, stats, catMap }: Props) {
@@ -53,6 +53,7 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
       const p = periodOf(new Date(r.occurred_at), s);
       const i = b.findIndex((x) => x.y === p.y && x.m === p.m);
       if (i < 0) continue;
+      if (r.type === "transfer") continue;
       if (r.type === "income") b[i].income += r.amount;
       else b[i].expense += r.amount;
     }
@@ -96,6 +97,20 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
   }, [txs]);
 
   const maxCat = stats.byCategory[0]?.sum ?? 1;
+  const incomeByCat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of txs) {
+      if (t.type !== "income") continue;
+      const k = t.category_id ?? "none";
+      m.set(k, (m.get(k) ?? 0) + t.amount);
+    }
+    return [...m.entries()]
+      .map(([k, sum]) => {
+        const c = k === "none" ? null : catMap.get(k);
+        return { key: k, name: c?.name ?? "미분류", color: c?.color ?? "#38bdf8", sum };
+      })
+      .sort((a, b) => b.sum - a.sum);
+  }, [txs, catMap]);
 
   return (
     <div className="fade-in space-y-4">
@@ -203,6 +218,26 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
         </section>
       </div>
 
+      {incomeByCat.length > 0 && (
+        <section className={card}>
+          <h2 className="mb-3 font-bold">수입 카테고리</h2>
+          <ul className="space-y-3.5">
+            {incomeByCat.map((c) => (
+              <li key={c.key}>
+                <div className="mb-1.5 flex items-center gap-2 text-sm">
+                  <Badge emoji={c.name === "미분류" ? "💰" : emojiOf(c.name)} color={c.color} size={30} />
+                  <span className="flex-1 truncate font-medium">{c.name}</span>
+                  <span className="font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                    +{won(c.sum)}
+                  </span>
+                </div>
+                <ProgressBar value={c.sum} max={incomeByCat[0].sum} color={c.color} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className={card}>
         <h2 className="mb-3 font-bold">결제수단별 지출</h2>
         {cards.length === 0 ? (
@@ -265,9 +300,8 @@ export function StatsView(props: Props) {
           <button
             key={o.id}
             onClick={() => setMode(o.id)}
-            className={`h-10 rounded-xl text-sm font-semibold transition ${
-              mode === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
-            }`}
+            className={`h-10 rounded-xl text-sm font-semibold transition ${mode === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
+              }`}
           >
             {o.label}
           </button>

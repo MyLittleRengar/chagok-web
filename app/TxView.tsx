@@ -6,6 +6,8 @@ import { TxRow } from "./TxRow";
 import { CalendarView } from "./CalendarView";
 import { Cat, TX_COLUMNS, Tx, TxFilter, YM, groupTxs, supabase, won } from "./lib";
 import { dateOfIndex, dayIndex, useStartDay } from "./period";
+import { applyAlias } from "./lib";
+import { useAliases } from "./alias";
 
 type Sort = "date" | "amountDesc" | "amountAsc" | "merchant";
 const SORTS: { id: Sort; label: string }[] = [
@@ -26,6 +28,7 @@ type Props = {
   onCat: (t: Tx, value: string) => void | Promise<void>;
   onBulkCategory: (ids: string[], categoryId: string | null) => Promise<void>;
   onBulkDelete: (ids: string[]) => Promise<void>;
+  onBulkType: (ids: string[], type: "expense" | "transfer") => Promise<void>;
 };
 
 const numInput = (v: string) => (v ? Number(v).toLocaleString("ko-KR") : "");
@@ -41,8 +44,10 @@ export function TxView({
   onCat,
   onBulkCategory,
   onBulkDelete,
+  onBulkType,
 }: Props) {
   const s = useStartDay();
+  const aliases = useAliases();
   const [mode, setMode] = useState<"list" | "calendar">("list");
   const [scope, setScope] = useState<"month" | "all">("month");
   const [q, setQ] = useState("");
@@ -73,6 +78,7 @@ export function TxView({
       if (filter === "expense") qb = qb.eq("type", "expense");
       if (filter === "income") qb = qb.eq("type", "income");
       if (filter === "uncat") qb = qb.eq("type", "expense").is("category_id", null);
+      if (filter === "transfer") qb = qb.eq("type", "transfer");
       if (catFilter) qb = qb.eq("category_id", catFilter);
       if (tagFilter) qb = qb.contains("tags", [tagFilter]);
       if (from) qb = qb.gte("occurred_at", new Date(`${from}T00:00:00`).toISOString());
@@ -122,6 +128,7 @@ export function TxView({
       if (filter === "expense" && t.type !== "expense") return false;
       if (filter === "income" && t.type !== "income") return false;
       if (filter === "uncat" && (t.type !== "expense" || t.category_id)) return false;
+      if (filter === "transfer" && t.type !== "transfer") return false;
       if (catFilter && t.category_id !== catFilter) return false;
       if (tagFilter && !(t.tags ?? []).includes(tagFilter)) return false;
       const ms = new Date(t.occurred_at).getTime();
@@ -132,13 +139,14 @@ export function TxView({
       if (
         kw &&
         !t.merchant.toLowerCase().includes(kw) &&
+        !applyAlias(t.merchant, aliases).toLowerCase().includes(kw) &&
         !(t.memo ?? "").toLowerCase().includes(kw) &&
         !(t.tags ?? []).some((g) => g.toLowerCase().includes(kw))
       )
         return false;
       return true;
     });
-  }, [src, filter, catFilter, tagFilter, q, from, to, minAmt, maxAmt]);
+  }, [src, filter, catFilter, tagFilter, q, from, to, minAmt, maxAmt, aliases]);
 
   const sorted = useMemo(() => {
     const a = [...list];
@@ -183,6 +191,13 @@ export function TxView({
     const ids = [...selected];
     if (ids.length === 0) return;
     await onBulkDelete(ids);
+    setTick((n) => n + 1);
+    exitSelect();
+  };
+  const doType = async (v: "expense" | "transfer") => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    await onBulkType(ids, v);
     setTick((n) => n + 1);
     exitSelect();
   };
@@ -347,6 +362,7 @@ export function TxView({
             <Chip active={filter === "all"} onClick={() => setFilter("all")}>전체</Chip>
             <Chip active={filter === "expense"} onClick={() => setFilter("expense")}>지출</Chip>
             <Chip active={filter === "income"} onClick={() => setFilter("income")}>수입</Chip>
+            <Chip active={filter === "transfer"} onClick={() => setFilter("transfer")}>이체</Chip>
             <Chip active={filter === "uncat"} onClick={() => setFilter("uncat")}>
               미분류{uncat > 0 ? ` ${uncat}` : ""}
             </Chip>
@@ -483,6 +499,20 @@ export function TxView({
                 </option>
               ))}
             </select>
+            <button
+              onClick={() => doType("transfer")}
+              disabled={selected.size === 0}
+              className="h-10 shrink-0 rounded-xl px-2.5 text-sm font-medium active:bg-white/10 disabled:opacity-40"
+            >
+              이체로
+            </button>
+            <button
+              onClick={() => doType("expense")}
+              disabled={selected.size === 0}
+              className="h-10 shrink-0 rounded-xl px-2.5 text-sm active:bg-white/10 disabled:opacity-40"
+            >
+              해제
+            </button>
             <button
               onClick={doDelete}
               disabled={selected.size === 0}

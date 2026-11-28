@@ -193,7 +193,7 @@ function RecForm({
             onChange={(e) => setCategoryId(e.target.value)}
           >
             <option value="">카테고리 (미분류)</option>
-            {cats.map((c) => (
+            {cats.filter((c) => c.kind !== "income").map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>

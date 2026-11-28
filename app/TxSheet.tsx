@@ -4,6 +4,7 @@ import { Star, Trash2, X } from "lucide-react";
 import { Sheet, gradient, inputCls, primaryBtn } from "./ui";
 import { Cat, Tx, learnRule, parseTags, supabase, toLocalInput, uuid, won } from "./lib";
 
+type TxType = "expense" | "income" | "transfer";
 type Fav = {
   id: string;
   merchant: string;
@@ -11,6 +12,8 @@ type Fav = {
   type: "expense" | "income";
   category_id: string | null;
 };
+
+const TYPE_LABEL: Record<TxType, string> = { expense: "지출", income: "수입", transfer: "이체" };
 
 export function TxSheet({
   tx,
@@ -25,7 +28,7 @@ export function TxSheet({
   onSaved: () => void;
   onDelete: (t: Tx) => void;
 }) {
-  const [type, setType] = useState<"expense" | "income">(tx?.type ?? "expense");
+  const [type, setType] = useState<TxType>(tx?.type ?? "expense");
   const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
   const [merchant, setMerchant] = useState(tx?.merchant ?? "");
   const [categoryId, setCategoryId] = useState(tx?.category_id ?? "");
@@ -36,6 +39,8 @@ export function TxSheet({
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [favs, setFavs] = useState<Fav[]>([]);
+
+  const options = cats.filter((c) => (type === "income" ? c.kind === "income" : c.kind !== "income"));
 
   const loadFavs = async () => {
     const { data, error: err } = await supabase
@@ -67,6 +72,10 @@ export function TxSheet({
 
   const saveFav = async () => {
     const amt = Number(amount);
+    if (type === "transfer") {
+      setNote("");
+      return setError("이체는 즐겨찾기로 저장할 수 없어요");
+    }
     if (!amt || amt <= 0 || !merchant.trim()) {
       setNote("");
       return setError("금액과 내용을 먼저 입력해 주세요");
@@ -75,7 +84,7 @@ export function TxSheet({
       merchant: merchant.trim(),
       amount: amt,
       type,
-      category_id: type === "expense" && categoryId ? categoryId : null,
+      category_id: categoryId || null,
     });
     if (err) {
       setNote("");
@@ -95,7 +104,7 @@ export function TxSheet({
 
     setBusy(true);
     setError("");
-    const catId = type === "expense" && categoryId ? categoryId : null;
+    const catId = type !== "transfer" && categoryId ? categoryId : null;
     const row = {
       amount: amt,
       type,
@@ -122,7 +131,9 @@ export function TxSheet({
       setBusy(false);
       return;
     }
-    if (catId && catId !== tx?.category_id) await learnRule(row.merchant, catId);
+    if (catId && catId !== tx?.category_id && type !== "transfer") {
+      await learnRule(row.merchant, catId, type);
+    }
     onSaved();
     onClose();
   };
@@ -157,19 +168,27 @@ export function TxSheet({
           </div>
         )}
 
-        <div className="grid grid-cols-2 rounded-2xl bg-neutral-100 p-1 dark:bg-neutral-800">
-          {(["expense", "income"] as const).map((v) => (
+        <div className="grid grid-cols-3 rounded-2xl bg-neutral-100 p-1 dark:bg-neutral-800">
+          {(["expense", "income", "transfer"] as const).map((v) => (
             <button
               key={v}
-              onClick={() => setType(v)}
+              onClick={() => {
+                setType(v);
+                setCategoryId("");
+              }}
               className={`h-10 rounded-xl text-sm font-semibold transition ${
                 type === v ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"
               }`}
             >
-              {v === "expense" ? "지출" : "수입"}
+              {TYPE_LABEL[v]}
             </button>
           ))}
         </div>
+        {type === "transfer" && (
+          <p className="rounded-xl bg-neutral-100 px-3 py-2 text-xs text-neutral-500 dark:bg-neutral-800">
+            내 계좌끼리 옮긴 돈이나 카드값 납부처럼, 지출·수입으로 세지 않을 내역이에요.
+          </p>
+        )}
 
         <input
           className={`${inputCls} text-2xl font-bold tabular-nums`}
@@ -184,14 +203,14 @@ export function TxSheet({
           value={merchant}
           onChange={(e) => setMerchant(e.target.value)}
         />
-        {type === "expense" && (
+        {type !== "transfer" && (
           <select
             className={inputCls}
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
           >
             <option value="">카테고리 (미분류)</option>
-            {cats.map((c) => (
+            {options.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -217,12 +236,14 @@ export function TxSheet({
           onChange={(e) => setMemo(e.target.value)}
         />
 
-        <button
-          onClick={saveFav}
-          className="flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400"
-        >
-          <Star size={15} /> 즐겨찾기로 저장
-        </button>
+        {type !== "transfer" && (
+          <button
+            onClick={saveFav}
+            className="flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400"
+          >
+            <Star size={15} /> 즐겨찾기로 저장
+          </button>
+        )}
 
         {error && <p className="text-sm text-red-500">{error}</p>}
         {note && <p className="text-sm text-emerald-600 dark:text-emerald-400">{note}</p>}

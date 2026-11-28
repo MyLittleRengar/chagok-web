@@ -45,7 +45,7 @@ export function PlanView({
       </div>
 
       {sub === "budget" && (
-        <BudgetView cats={cats} stats={stats} budgets={budgets} onSaved={onBudgetSaved} />
+        <BudgetView cats={cats.filter((c) => c.kind !== "income")} stats={stats} budgets={budgets} onSaved={onBudgetSaved} />
       )}
       {sub === "goals" && <GoalsView />}
       {sub === "recurring" && <RecurringView cats={cats} catMap={catMap} onChanged={onChanged} />}

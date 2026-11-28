@@ -32,6 +32,7 @@ export function SettingsView({
   const [rules, setRules] = useState<Rule[]>([]);
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState(PASTEL[30]);
+  const [newKind, setNewKind] = useState<"expense" | "income">("expense");
   const [kw, setKw] = useState("");
   const [kwCat, setKwCat] = useState("");
   const [msg, setMsg] = useState("");
@@ -64,7 +65,7 @@ export function SettingsView({
   const addCat = async () => {
     const name = newName.trim();
     if (!name) return;
-    const { error } = await supabase.from("categories").insert({ name, color: newColor });
+    const { error } = await supabase.from("categories").insert({ name, color: newColor, kind: newKind });
     if (error) {
       setMsg(error.code === "23505" ? "이미 있는 이름이에요" : error.message);
       return;
@@ -168,7 +169,7 @@ export function SettingsView({
         return [
           `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
           `${pad(d.getHours())}:${pad(d.getMinutes())}`,
-          t.type === "income" ? "수입" : "지출",
+          t.type === "income" ? "수입" : t.type === "transfer" ? "이체" : "지출",
           esc(t.merchant),
           t.amount,
           esc(catName.get(t.category_id ?? "") ?? ""),
@@ -227,7 +228,14 @@ export function SettingsView({
                 aria-label={`${c.name} 색상 변경`}
               >
                 <Badge emoji={emojiOf(c.name)} color={c.color ?? "#9ca3af"} size={36} />
-                <span className="flex-1 truncate font-medium">{c.name}</span>
+                <span className="flex-1 truncate font-medium">
+                  {c.name}
+                  {c.kind === "income" && (
+                    <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                      수입
+                    </span>
+                  )}
+                </span>
                 <span
                   className="h-6 w-6 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15"
                   style={{ background: c.color ?? "#9ca3af" }}
@@ -254,6 +262,19 @@ export function SettingsView({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
             />
+          </div>
+          <div className="grid grid-cols-2 rounded-2xl bg-neutral-100 p-1 dark:bg-neutral-800">
+            {(["expense", "income"] as const).map((k) => (
+              <button
+                key={k}
+                onClick={() => setNewKind(k)}
+                className={`h-10 rounded-xl text-sm font-semibold transition ${
+                  newKind === k ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"
+                }`}
+              >
+                {k === "expense" ? "지출 카테고리" : "수입 카테고리"}
+              </button>
+            ))}
           </div>
           <ColorPicker value={newColor} onChange={setNewColor} />
           <button

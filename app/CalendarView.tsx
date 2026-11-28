@@ -27,6 +27,7 @@ export function CalendarView({
     for (const t of txs) {
       const i = dayIndex(new Date(t.occurred_at), ym, s);
       if (i < 0 || i >= days) continue;
+      if (t.type === "transfer") continue;
       if (t.type === "income") inc[i] += t.amount;
       else exp[i] += t.amount;
     }
