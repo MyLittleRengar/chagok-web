@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Star, Trash2, X } from "lucide-react";
 import { Sheet, gradient, inputCls, primaryBtn } from "./ui";
-import { Cat, Tx, learnRule, parseTags, supabase, toLocalInput, uuid, won } from "./lib";
+import { Cat, Tx, catsFor, learnRule, parseTags, supabase, toLocalInput, uuid, won } from "./lib";
+import { useDetail } from "./detail";
 
 type TxType = "expense" | "income" | "transfer";
 type Fav = {
@@ -28,6 +29,7 @@ export function TxSheet({
   onSaved: () => void;
   onDelete: (t: Tx) => void;
 }) {
+  const openDetail = useDetail();
   const [type, setType] = useState<TxType>(tx?.type ?? "expense");
   const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
   const [merchant, setMerchant] = useState(tx?.merchant ?? "");
@@ -40,7 +42,7 @@ export function TxSheet({
   const [note, setNote] = useState("");
   const [favs, setFavs] = useState<Fav[]>([]);
 
-  const options = cats.filter((c) => (type === "income" ? c.kind === "income" : c.kind !== "income"));
+  const options = catsFor(cats, type);
 
   const loadFavs = async () => {
     const { data, error: err } = await supabase
@@ -176,9 +178,8 @@ export function TxSheet({
                 setType(v);
                 setCategoryId("");
               }}
-              className={`h-10 rounded-xl text-sm font-semibold transition ${
-                type === v ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"
-              }`}
+              className={`h-10 rounded-xl text-sm font-semibold transition ${type === v ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"
+                }`}
             >
               {TYPE_LABEL[v]}
             </button>
@@ -242,6 +243,19 @@ export function TxSheet({
             className="flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400"
           >
             <Star size={15} /> 즐겨찾기로 저장
+          </button>
+
+        )}
+
+        {tx && tx.type !== "transfer" && tx.merchant !== "확인 필요" && (
+          <button
+            onClick={() => {
+              onClose();
+              openDetail({ kind: "merchant", name: tx.merchant });
+            }}
+            className="block text-sm font-medium text-indigo-600 dark:text-indigo-300"
+          >
+            이 가맹점 상세 보기
           </button>
         )}
 

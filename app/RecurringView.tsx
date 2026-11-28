@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { Badge, Sheet, card, gradient, inputCls, primaryBtn } from "./ui";
-import { Cat, UNKNOWN, emojiOf, fetchAll, pad, supabase, won } from "./lib";
+import { Cat, Tx, UNKNOWN, YM, emojiOf, fetchAll, pad, supabase, won } from "./lib";
+import { useStartDay } from "./period";
+import { daysUntil, dueInPeriod, isPaid } from "./schedule";
 
 type Rec = {
   id: string;
@@ -12,6 +14,7 @@ type Rec = {
   category_id: string | null;
   day_of_month: number;
   active: boolean;
+  start_month: string;
 };
 type Draft = {
   id?: string;
@@ -153,9 +156,8 @@ function RecForm({
             <button
               key={v}
               onClick={() => setType(v)}
-              className={`h-10 rounded-xl text-sm font-semibold transition ${
-                type === v ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"
-              }`}
+              className={`h-10 rounded-xl text-sm font-semibold transition ${type === v ? "bg-white shadow-sm dark:bg-neutral-700" : "text-neutral-500"
+                }`}
             >
               {v === "expense" ? "지출" : "수입"}
             </button>
@@ -217,12 +219,17 @@ function RecForm({
 export function RecurringView({
   cats,
   catMap,
+  ym,
+  txs,
   onChanged,
 }: {
   cats: Cat[];
   catMap: Map<string, Cat>;
+  ym: YM;
+  txs: Tx[];
   onChanged: () => void;
 }) {
+  const s = useStartDay();
   const [items, setItems] = useState<Rec[] | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -231,7 +238,7 @@ export function RecurringView({
   const load = useCallback(async () => {
     const { data, error: err } = await supabase
       .from("recurring")
-      .select("id, name, amount, type, category_id, day_of_month, active")
+      .select("id, name, amount, type, category_id, day_of_month, active, start_month")
       .order("created_at", { ascending: true });
     if (err) {
       setError("불러오지 못했어요. 온라인 상태에서 다시 열어 주세요.");
@@ -298,6 +305,23 @@ export function RecurringView({
     load();
   };
 
+  const payStatus = (r: Rec): { text: string; tone: "ok" | "wait" | "warn" } | null => {
+    if (!r.active) return null;
+    const due = dueInPeriod(ym, s, r.day_of_month);
+    if (!due) return null;
+    if (new Date(`${r.start_month}T00:00:00`) > due) return { text: "시작 전", tone: "wait" };
+    if (isPaid(txs, r.name, r.type)) return { text: r.type === "income" ? "입금 확인" : "결제 확인", tone: "ok" };
+    const d = daysUntil(due);
+    if (d > 0) return { text: `${d}일 후 예정`, tone: "wait" };
+    if (d === 0) return { text: "오늘 예정", tone: "wait" };
+    return { text: "확인 필요", tone: "warn" };
+  };
+  const TONE = {
+    ok: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+    wait: "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
+    warn: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
+  } as const;
+
   const monthly = (items ?? [])
     .filter((i) => i.active && i.type === "expense")
     .reduce((s, i) => s + i.amount, 0);
@@ -362,19 +386,27 @@ export function RecurringView({
                         매월 {r.day_of_month}일 · {r.type === "income" ? "+" : "-"}
                         {won(r.amount)}
                       </p>
+                      {(() => {
+                        const st = payStatus(r);
+                        return st ? (
+                          <span
+                            className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE[st.tone]}`}
+                          >
+                            {st.text}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                   </button>
                   <button
                     onClick={() => toggle(r)}
                     aria-label={r.active ? "일시 중지" : "다시 켜기"}
-                    className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-                      r.active ? "bg-indigo-600" : "bg-neutral-300 dark:bg-neutral-700"
-                    }`}
+                    className={`relative h-7 w-12 shrink-0 rounded-full transition ${r.active ? "bg-indigo-600" : "bg-neutral-300 dark:bg-neutral-700"
+                      }`}
                   >
                     <span
-                      className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
-                        r.active ? "left-[22px]" : "left-0.5"
-                      }`}
+                      className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${r.active ? "left-[22px]" : "left-0.5"
+                        }`}
                     />
                   </button>
                   <button

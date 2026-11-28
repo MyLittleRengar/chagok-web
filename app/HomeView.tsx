@@ -17,6 +17,7 @@ import { TxRow } from "./TxRow";
 import { ChartTip } from "./ChartTip";
 import { Cat, Stats, Tx, TxFilter, YM, emojiOf, short, won } from "./lib";
 import { dateOfIndex, useStartDay } from "./period";
+import { useDetail } from "./detail";
 
 type Props = {
   ym: YM;
@@ -46,6 +47,7 @@ export function HomeView({
   insight,
 }: Props) {
   const s = useStartDay();
+  const openDetail = useDetail();
   const { expense, income, daily, byCategory, isCurrent, todayDay, daysInMonth, uncatCount } = stats;
   const totalBudget = budgets["total"] ?? 0;
   const pct = totalBudget > 0 ? Math.round((expense / totalBudget) * 100) : 0;
@@ -177,7 +179,11 @@ export function HomeView({
                 </div>
                 <ul className="space-y-2.5">
                   {byCategory.slice(0, 6).map((c) => (
-                    <li key={c.key} className="flex items-center gap-3 text-sm">
+                    <li
+                      key={c.key}
+                      onClick={() => c.key !== "none" && openDetail({ kind: "category", id: c.key })}
+                      className={`flex items-center gap-3 text-sm ${c.key !== "none" ? "cursor-pointer" : ""}`}
+                    >
                       <Badge emoji={emojiOf(c.name)} color={c.color} size={36} />
                       <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
                       <span className="shrink-0 text-xs text-neutral-500">

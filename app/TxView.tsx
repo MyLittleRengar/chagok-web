@@ -48,6 +48,14 @@ export function TxView({
 }: Props) {
   const s = useStartDay();
   const aliases = useAliases();
+    // 필터에 맞는 카테고리만 보여줌 (수입 필터는 수입 카테고리, 지출·미분류는 지출 카테고리)
+    const incomeCats = useMemo(() => cats.filter((c) => c.kind === "income"), [cats]);
+    const expenseCats = useMemo(() => cats.filter((c) => c.kind !== "income"), [cats]);
+  
+    // 필터를 바꾸면 선택해 둔 카테고리 조건을 초기화
+    useEffect(() => {
+      setCatFilter("");
+    }, [filter]);
   const [mode, setMode] = useState<"list" | "calendar">("list");
   const [scope, setScope] = useState<"month" | "all">("month");
   const [q, setQ] = useState("");
@@ -366,18 +374,45 @@ export function TxView({
             <Chip active={filter === "uncat"} onClick={() => setFilter("uncat")}>
               미분류{uncat > 0 ? ` ${uncat}` : ""}
             </Chip>
-            <select
-              className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10"
-              value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
-            >
-              <option value="">모든 카테고리</option>
-              {cats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            {filter !== "transfer" && (
+              <select
+                className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10"
+                value={catFilter}
+                onChange={(e) => setCatFilter(e.target.value)}
+              >
+                <option value="">모든 카테고리</option>
+                {filter === "income" ? (
+                  incomeCats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))
+                ) : filter === "all" ? (
+                  <>
+                    <optgroup label="지출">
+                      {expenseCats.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="수입">
+                      {incomeCats.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </>
+                ) : (
+                  expenseCats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            )}
             {allTags.length > 0 && (
               <select
                 className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10"
@@ -493,7 +528,7 @@ export function TxView({
             >
               <option value="">카테고리 변경</option>
               <option value="none">미분류로</option>
-              {cats.map((c) => (
+              {expenseCats.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>

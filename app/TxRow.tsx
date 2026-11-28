@@ -1,9 +1,8 @@
 "use client";
 import { Check } from "lucide-react";
 import { Badge } from "./ui";
-import { Cat, Tx, applyAlias, emojiOf, won } from "./lib";
+import { Cat, Tx, applyAlias, catsFor, emojiOf, won } from "./lib";
 import { useAliases } from "./alias";
-
 export function TxRow({
   tx,
   cat,
@@ -28,7 +27,7 @@ export function TxRow({
   const transfer = tx.type === "transfer";
   const tags = tx.tags ?? [];
   const name = applyAlias(tx.merchant, aliases);
-  const options = cats.filter((c) => (income ? c.kind === "income" : c.kind !== "income"));
+  const options = catsFor(cats, tx.type);
   const emoji = transfer ? "🔁" : income ? (cat ? emojiOf(cat.name) : "💰") : emojiOf(cat?.name);
 
   return (

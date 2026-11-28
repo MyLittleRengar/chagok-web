@@ -31,6 +31,7 @@ export function ChartTip({
     <div className="rounded-xl bg-neutral-900 px-3 py-2 text-sm text-white shadow-lg dark:bg-white dark:text-neutral-900">
       <p className="mb-1 text-xs opacity-70">{head}</p>
       {payload.map((p, i) => {
+        if (p.value === null || p.value === undefined) return null;
         const v = Number(p.value ?? 0);
         const key = String(p.dataKey ?? p.name ?? i);
         const name = names?.[key];

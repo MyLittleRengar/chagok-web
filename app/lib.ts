@@ -269,3 +269,7 @@ export function applyAlias(merchant: string, aliases: Alias[]): string {
   }
   return best ? best.alias : merchant;
 }
+
+// 지출 내역에는 지출 카테고리만, 수입 내역에는 수입 카테고리만 보여줌
+export const catsFor = (cats: Cat[], type: string) =>
+  cats.filter((c) => (type === "income" ? c.kind === "income" : c.kind !== "income"));

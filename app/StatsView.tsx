@@ -7,12 +7,15 @@ import { AnnualView } from "./AnnualView";
 import { Cat, Stats, Tx, YM, cardLabel, emojiOf, fetchAll, supabase, won } from "./lib";
 import { periodEnd, periodOf, periodStart, shiftYM, useStartDay } from "./period";
 import { ChartTip } from "./ChartTip";
+import { useDetail } from "./detail";
+import { MoreStats } from "./MoreStats";
 
 type Row = { amount: number; type: "expense" | "income" | "transfer"; occurred_at: string };
-type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat> };
+type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat>; budgets: Record<string, number>; };
 
-function MonthlyStats({ ym, txs, stats, catMap }: Props) {
+function MonthlyStats({ ym, txs, stats, catMap, budgets }: Props) {
   const s = useStartDay();
+  const openDetail = useDetail();
   const [rows, setRows] = useState<Row[]>([]);
 
   // 최근 6개월 데이터 (내역이 바뀔 때마다 다시 불러옴)
@@ -203,7 +206,11 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
           ) : (
             <ul className="space-y-3.5">
               {stats.byCategory.slice(0, 6).map((c, i) => (
-                <li key={c.key}>
+                <li
+                  key={c.key}
+                  onClick={() => c.key !== "none" && openDetail({ kind: "category", id: c.key })}
+                  className={c.key !== "none" ? "cursor-pointer" : ""}
+                >
                   <div className="mb-1.5 flex items-center gap-2 text-sm">
                     <span className="w-4 text-xs font-bold text-neutral-400">{i + 1}</span>
                     <span>{emojiOf(c.name)}</span>
@@ -217,6 +224,8 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
           )}
         </section>
       </div>
+
+      <MoreStats ym={ym} txs={txs} stats={stats} budgets={budgets} months={months} />
 
       {incomeByCat.length > 0 && (
         <section className={card}>
@@ -267,7 +276,11 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
             {top5.map((t) => {
               const c = t.category_id ? catMap.get(t.category_id) : undefined;
               return (
-                <li key={t.id} className="flex items-center gap-3 py-3">
+                <li
+                  key={t.id}
+                  onClick={() => openDetail({ kind: "merchant", name: t.merchant })}
+                  className="flex cursor-pointer items-center gap-3 py-3"
+                >
                   <Badge emoji={emojiOf(c?.name)} color={c?.color ?? "#9ca3af"} size={40} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{t.merchant}</p>
