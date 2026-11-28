@@ -57,7 +57,7 @@ export function CalendarView({
             <button
               key={c.idx}
               onClick={() => onSelect(selected === c.idx ? null : c.idx)}
-              className={`flex aspect-[4/5] flex-col items-center justify-between rounded-xl p-1 text-xs transition ${
+              className={`flex aspect-4/5 flex-col items-center justify-between rounded-xl p-1 text-xs transition ${
                 selected === c.idx ? "ring-2 ring-indigo-500" : ""
               }`}
               style={{

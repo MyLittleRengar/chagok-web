@@ -1,3 +1,5 @@
+import { ChartTip } from "./ChartTip";
+
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -147,8 +149,7 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
               <YAxis hide />
               <Tooltip
                 cursor={{ fill: "rgba(128,128,128,0.12)" }}
-                formatter={(v, name) => [won(Number(v)), name === "expense" ? "지출" : "수입"]}
-                contentStyle={{ color: "#000", borderRadius: 12, border: "none" }}
+                content={<ChartTip names={{ expense: "지출", income: "수입" }} />}
               />
               <Bar dataKey="expense" fill="#6366f1" radius={[6, 6, 6, 6]} />
               <Bar dataKey="income" fill="#38bdf8" radius={[6, 6, 6, 6]} />
@@ -167,8 +168,9 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
                 <YAxis hide />
                 <Tooltip
                   cursor={{ fill: "rgba(128,128,128,0.12)" }}
-                  formatter={(v) => won(Number(v))}
-                  contentStyle={{ color: "#000", borderRadius: 12, border: "none" }}
+                  content={
+                    <ChartTip names={{ amount: "지출" }} zeroText="지출 없음" title={(l) => `${l}요일`} />
+                  }
                 />
                 <Bar dataKey="amount" radius={[6, 6, 6, 6]}>
                   {week.map((w) => (

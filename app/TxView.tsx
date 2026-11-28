@@ -1,11 +1,19 @@
 "use client";
-import { useMemo, useState } from "react";
-import { Calendar, List, Search, Trash2 } from "lucide-react";
-import { Chip, card } from "./ui";
+import { useEffect, useMemo, useState } from "react";
+import { Calendar, List, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Chip, card, inputCls } from "./ui";
 import { TxRow } from "./TxRow";
 import { CalendarView } from "./CalendarView";
-import { Cat, Tx, TxFilter, YM, groupTxs, won } from "./lib";
+import { Cat, TX_COLUMNS, Tx, TxFilter, YM, groupTxs, supabase, won } from "./lib";
 import { dateOfIndex, dayIndex, useStartDay } from "./period";
+
+type Sort = "date" | "amountDesc" | "amountAsc" | "merchant";
+const SORTS: { id: Sort; label: string }[] = [
+  { id: "date", label: "최신순" },
+  { id: "amountDesc", label: "금액 큰 순" },
+  { id: "amountAsc", label: "금액 작은 순" },
+  { id: "merchant", label: "가맹점순" },
+];
 
 type Props = {
   ym: YM;
@@ -15,10 +23,12 @@ type Props = {
   filter: TxFilter;
   setFilter: (f: TxFilter) => void;
   onOpen: (t: Tx) => void;
-  onCat: (t: Tx, value: string) => void;
+  onCat: (t: Tx, value: string) => void | Promise<void>;
   onBulkCategory: (ids: string[], categoryId: string | null) => Promise<void>;
   onBulkDelete: (ids: string[]) => Promise<void>;
 };
+
+const numInput = (v: string) => (v ? Number(v).toLocaleString("ko-KR") : "");
 
 export function TxView({
   ym,
@@ -32,29 +42,93 @@ export function TxView({
   onBulkCategory,
   onBulkDelete,
 }: Props) {
+  const s = useStartDay();
   const [mode, setMode] = useState<"list" | "calendar">("list");
+  const [scope, setScope] = useState<"month" | "all">("month");
   const [q, setQ] = useState("");
   const [catFilter, setCatFilter] = useState("");
   const [tagFilter, setTagFilter] = useState("");
+  const [showAdv, setShowAdv] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [minAmt, setMinAmt] = useState("");
+  const [maxAmt, setMaxAmt] = useState("");
+  const [sort, setSort] = useState<Sort>("date");
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [day, setDay] = useState<number | null>(null);
-  const s = useStartDay();
+  const [remote, setRemote] = useState<Tx[] | null>(null);
+  const [remoteErr, setRemoteErr] = useState("");
+  const [tick, setTick] = useState(0);
+
+  // 서버 검색 문법을 깨는 문자는 제거
+  const kwSafe = q.trim().replace(/^#/, "").replace(/[,()%*\\"'{}]/g, " ").trim();
+
+  // 전체 기간: 서버에서 조건에 맞는 내역을 찾아옴
+  useEffect(() => {
+    if (scope !== "all") return;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      let qb = supabase.from("transactions").select(TX_COLUMNS).is("deleted_at", null);
+      if (filter === "expense") qb = qb.eq("type", "expense");
+      if (filter === "income") qb = qb.eq("type", "income");
+      if (filter === "uncat") qb = qb.eq("type", "expense").is("category_id", null);
+      if (catFilter) qb = qb.eq("category_id", catFilter);
+      if (tagFilter) qb = qb.contains("tags", [tagFilter]);
+      if (from) qb = qb.gte("occurred_at", new Date(`${from}T00:00:00`).toISOString());
+      if (to) {
+        const d = new Date(`${to}T00:00:00`);
+        d.setDate(d.getDate() + 1);
+        qb = qb.lt("occurred_at", d.toISOString());
+      }
+      if (minAmt) qb = qb.gte("amount", Number(minAmt));
+      if (maxAmt) qb = qb.lte("amount", Number(maxAmt));
+      if (kwSafe) {
+        qb = qb.or(
+          `merchant.ilike.%${kwSafe}%,memo.ilike.%${kwSafe}%,tags.cs.{${kwSafe.replace(/\s+/g, "")}}`
+        );
+      }
+      const { data, error } = await qb.order("occurred_at", { ascending: false }).limit(500);
+      if (!alive) return;
+      if (error) {
+        setRemoteErr("검색하지 못했어요. 온라인 상태에서 다시 시도해 주세요.");
+        setRemote([]);
+        return;
+      }
+      setRemoteErr("");
+      setRemote((data ?? []) as unknown as Tx[]);
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [scope, filter, catFilter, tagFilter, from, to, minAmt, maxAmt, kwSafe, txs, tick]);
+
+  const src = scope === "all" ? (remote ?? []) : txs;
 
   const allTags = useMemo(() => {
     const m = new Map<string, number>();
-    for (const t of txs) for (const g of t.tags ?? []) m.set(g, (m.get(g) ?? 0) + 1);
+    for (const t of src) for (const g of t.tags ?? []) m.set(g, (m.get(g) ?? 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
-  }, [txs]);
+  }, [src]);
 
   const list = useMemo(() => {
     const kw = q.trim().replace(/^#/, "").toLowerCase();
-    return txs.filter((t) => {
+    const fromMs = from ? new Date(`${from}T00:00:00`).getTime() : null;
+    const toMs = to ? new Date(`${to}T00:00:00`).getTime() + 86_400_000 : null;
+    const minV = minAmt ? Number(minAmt) : null;
+    const maxV = maxAmt ? Number(maxAmt) : null;
+    return src.filter((t) => {
       if (filter === "expense" && t.type !== "expense") return false;
       if (filter === "income" && t.type !== "income") return false;
       if (filter === "uncat" && (t.type !== "expense" || t.category_id)) return false;
       if (catFilter && t.category_id !== catFilter) return false;
       if (tagFilter && !(t.tags ?? []).includes(tagFilter)) return false;
+      const ms = new Date(t.occurred_at).getTime();
+      if (fromMs !== null && ms < fromMs) return false;
+      if (toMs !== null && ms >= toMs) return false;
+      if (minV !== null && t.amount < minV) return false;
+      if (maxV !== null && t.amount > maxV) return false;
       if (
         kw &&
         !t.merchant.toLowerCase().includes(kw) &&
@@ -64,14 +138,24 @@ export function TxView({
         return false;
       return true;
     });
-  }, [txs, filter, catFilter, tagFilter, q]);
+  }, [src, filter, catFilter, tagFilter, q, from, to, minAmt, maxAmt]);
 
-  const groups = useMemo(() => groupTxs(list), [list]);
-  const sumExp = list.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
-  const sumInc = list.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
+  const sorted = useMemo(() => {
+    const a = [...list];
+    if (sort === "amountDesc") a.sort((x, y) => y.amount - x.amount);
+    else if (sort === "amountAsc") a.sort((x, y) => x.amount - y.amount);
+    else if (sort === "merchant") a.sort((x, y) => x.merchant.localeCompare(y.merchant, "ko"));
+    return a;
+  }, [list, sort]);
+
+  const groups = useMemo(() => (sort === "date" ? groupTxs(sorted) : null), [sorted, sort]);
+  const sumExp = list.filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+  const sumInc = list.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
   const uncat = txs.filter((t) => t.type === "expense" && !t.category_id).length;
   const dayTxs =
     day !== null ? txs.filter((t) => dayIndex(new Date(t.occurred_at), ym, s) === day) : [];
+  const advCount =
+    [from, to, minAmt, maxAmt].filter(Boolean).length + (sort !== "date" ? 1 : 0);
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -92,13 +176,27 @@ export function TxView({
     const ids = list.filter((t) => selected.has(t.id) && t.type === "expense").map((t) => t.id);
     if (ids.length === 0) return;
     await onBulkCategory(ids, v === "none" ? null : v);
+    setTick((n) => n + 1);
     exitSelect();
   };
   const doDelete = async () => {
     const ids = [...selected];
     if (ids.length === 0) return;
     await onBulkDelete(ids);
+    setTick((n) => n + 1);
     exitSelect();
+  };
+  const catChange = async (t: Tx, v: string) => {
+    await onCat(t, v);
+    setTick((n) => n + 1);
+  };
+
+  const resetAdv = () => {
+    setFrom("");
+    setTo("");
+    setMinAmt("");
+    setMaxAmt("");
+    setSort("date");
   };
 
   const rowProps = (t: Tx) => ({
@@ -106,8 +204,19 @@ export function TxView({
     cat: t.category_id ? catMap.get(t.category_id) : undefined,
     cats,
     onOpen,
-    onCat,
+    onCat: catChange,
   });
+
+  const renderRows = (items: Tx[]) =>
+    items.map((t) => (
+      <TxRow
+        key={t.id}
+        {...rowProps(t)}
+        selectMode={selectMode}
+        selected={selected.has(t.id)}
+        onToggle={toggle}
+      />
+    ));
 
   return (
     <div className="fade-in space-y-4">
@@ -128,6 +237,24 @@ export function TxView({
         ) : (
           <div className="flex-1" />
         )}
+        {mode === "list" && (
+          <button
+            onClick={() => setShowAdv((v) => !v)}
+            aria-label="필터와 정렬"
+            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1 transition ${
+              showAdv || advCount > 0
+                ? "bg-indigo-600 text-white ring-indigo-600"
+                : "bg-white text-neutral-500 ring-black/5 dark:bg-neutral-900 dark:ring-white/10"
+            }`}
+          >
+            <SlidersHorizontal size={18} />
+            {advCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
+                {advCount}
+              </span>
+            )}
+          </button>
+        )}
         <div className="flex shrink-0 rounded-2xl bg-white p-1 ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10">
           {(
             [
@@ -140,12 +267,14 @@ export function TxView({
               aria-label={label}
               onClick={() => {
                 setMode(id);
+                if (id === "calendar") setScope("month");
                 exitSelect();
               }}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${mode === id
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                mode === id
                   ? "bg-indigo-600 text-white"
                   : "text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
-                }`}
+              }`}
             >
               <Icon size={18} />
             </button>
@@ -155,7 +284,66 @@ export function TxView({
 
       {mode === "list" ? (
         <>
+          {showAdv && (
+            <section className={`${card} space-y-4`}>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="mb-1 px-1 text-xs text-neutral-500">시작일</p>
+                  <input className={inputCls} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                </div>
+                <div>
+                  <p className="mb-1 px-1 text-xs text-neutral-500">종료일</p>
+                  <input className={inputCls} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                </div>
+                <div>
+                  <p className="mb-1 px-1 text-xs text-neutral-500">최소 금액</p>
+                  <input
+                    className={inputCls}
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={numInput(minAmt)}
+                    onChange={(e) => setMinAmt(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+                <div>
+                  <p className="mb-1 px-1 text-xs text-neutral-500">최대 금액</p>
+                  <input
+                    className={inputCls}
+                    inputMode="numeric"
+                    placeholder="제한 없음"
+                    value={numInput(maxAmt)}
+                    onChange={(e) => setMaxAmt(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+              </div>
+              <div>
+                <p className="mb-2 px-1 text-xs text-neutral-500">정렬</p>
+                <div className="flex flex-wrap gap-2">
+                  {SORTS.map((o) => (
+                    <Chip key={o.id} active={sort === o.id} onClick={() => setSort(o.id)}>
+                      {o.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+              {scope === "month" && (from || to) && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  날짜 범위가 이번 기간을 벗어나면 결과가 비어 있어요. 오른쪽 위 `전체 기간`으로 바꿔 보세요.
+                </p>
+              )}
+              <button
+                onClick={resetAdv}
+                className="h-10 w-full rounded-xl bg-neutral-100 text-sm font-medium active:bg-neutral-200 dark:bg-neutral-800"
+              >
+                필터·정렬 초기화
+              </button>
+            </section>
+          )}
+
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+            <Chip active={scope === "month"} onClick={() => setScope("month")}>이번 기간</Chip>
+            <Chip active={scope === "all"} onClick={() => setScope("all")}>전체 기간</Chip>
+            <span className="mx-1 w-px shrink-0 bg-neutral-300 dark:bg-neutral-700" />
             <Chip active={filter === "all"} onClick={() => setFilter("all")}>전체</Chip>
             <Chip active={filter === "expense"} onClick={() => setFilter("expense")}>지출</Chip>
             <Chip active={filter === "income"} onClick={() => setFilter("income")}>수입</Chip>
@@ -163,7 +351,7 @@ export function TxView({
               미분류{uncat > 0 ? ` ${uncat}` : ""}
             </Chip>
             <select
-              className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10 [&>option]:text-black"
+              className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10"
               value={catFilter}
               onChange={(e) => setCatFilter(e.target.value)}
             >
@@ -176,7 +364,7 @@ export function TxView({
             </select>
             {allTags.length > 0 && (
               <select
-                className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10 [&>option]:text-black"
+                className="h-9 shrink-0 rounded-full bg-white px-3 text-base ring-1 ring-black/5 sm:text-sm dark:bg-neutral-900 dark:ring-white/10"
                 value={tagFilter}
                 onChange={(e) => setTagFilter(e.target.value)}
               >
@@ -215,32 +403,40 @@ export function TxView({
               </button>
             </div>
 
-            {list.length === 0 && (
+            {scope === "all" && (
+              <p className="mt-1 text-xs text-neutral-500">
+                전체 기간에서 찾은 결과예요{remote && remote.length >= 500 ? " (최대 500건)" : ""}
+              </p>
+            )}
+            {remoteErr && <p className="mt-2 text-sm text-red-500">{remoteErr}</p>}
+
+            {scope === "all" && remote === null ? (
+              <p className="py-14 text-center text-sm text-neutral-500">찾는 중...</p>
+            ) : list.length === 0 ? (
               <div className="py-14 text-center text-neutral-500">
                 <p className="text-3xl">🔍</p>
                 <p className="mt-2 text-sm">조건에 맞는 내역이 없어요</p>
               </div>
-            )}
-
-            {groups.map((g) => (
-              <div key={g.key} className="mt-4">
-                <div className="flex items-center justify-between py-1 text-xs font-semibold text-neutral-500">
-                  <span>{g.label}</span>
-                  {g.spend > 0 && <span className="tabular-nums">-{won(g.spend)}</span>}
+            ) : groups ? (
+              groups.map((g) => (
+                <div key={g.key} className="mt-4">
+                  <div className="flex items-center justify-between py-1 text-xs font-semibold text-neutral-500">
+                    <span>
+                      {scope === "all" ? `${g.items[0] ? new Date(g.items[0].occurred_at).getFullYear() : ""}년 ` : ""}
+                      {g.label}
+                    </span>
+                    {g.spend > 0 && <span className="tabular-nums">-{won(g.spend)}</span>}
+                  </div>
+                  <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                    {renderRows(g.items)}
+                  </ul>
                 </div>
-                <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                  {g.items.map((t) => (
-                    <TxRow
-                      key={t.id}
-                      {...rowProps(t)}
-                      selectMode={selectMode}
-                      selected={selected.has(t.id)}
-                      onToggle={toggle}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
+              ))
+            ) : (
+              <ul className="mt-3 divide-y divide-neutral-100 dark:divide-neutral-800">
+                {renderRows(sorted)}
+              </ul>
+            )}
           </section>
         </>
       ) : (
@@ -277,7 +473,7 @@ export function TxView({
               value=""
               onChange={(e) => doCategory(e.target.value)}
               disabled={selected.size === 0}
-              className="h-10 min-w-0 flex-1 rounded-xl bg-white/10 px-2 text-base disabled:opacity-40 sm:text-sm dark:bg-black/5 [&>option]:text-black"
+              className="h-10 min-w-0 flex-1 rounded-xl bg-white/10 px-2 text-base disabled:opacity-40 sm:text-sm dark:bg-black/5"
             >
               <option value="">카테고리 변경</option>
               <option value="none">미분류로</option>

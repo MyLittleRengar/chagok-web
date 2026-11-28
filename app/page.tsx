@@ -84,6 +84,15 @@ const TITLES: Record<Tab, string> = {
   settings: "설정",
 };
 
+// 탭마다 내용 폭을 다르게 함 (대시보드는 넓게, 목록·폼은 읽기 좋은 폭으로)
+const WIDTH: Record<Tab, string> = {
+  home: "max-w-[1600px]",
+  tx: "max-w-5xl",
+  stats: "max-w-6xl",
+  budget: "max-w-5xl",
+  settings: "max-w-[1600px]",
+};
+
 function MonthSwitch({
   ym,
   sub,
@@ -556,11 +565,10 @@ export default function App() {
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className={`flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium transition ${
-                  tab === id
-                    ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
-                    : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-                }`}
+                className={`flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium transition ${tab === id
+                  ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
+                  : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                  }`}
               >
                 <Icon size={20} />
                 <span className="flex-1 text-left">{label}</span>
@@ -604,7 +612,7 @@ export default function App() {
         <div className="lg:pl-64">
           {/* 상단 바 */}
           <header className="sticky top-0 z-10 bg-[#f6f7fb]/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:bg-neutral-950/80">
-            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4">
+            <div className={`mx-auto flex ${WIDTH[tab]} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}>
               <div className="flex items-center gap-2 lg:hidden">
                 <Logo size={30} />
                 <span className="text-lg font-extrabold tracking-tight">{APP_NAME}</span>
@@ -630,7 +638,7 @@ export default function App() {
             </div>
           </header>
 
-          <main className="mx-auto max-w-5xl p-4 pb-32 lg:px-8 lg:pb-12">
+          <main className={`mx-auto ${WIDTH[tab]} p-4 pb-32 lg:px-8 lg:pb-12`}>
             {offline && (
               <div className="mb-4 flex items-start gap-2 rounded-2xl bg-neutral-900 px-4 py-3 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">
                 <WifiOff size={16} className="mt-0.5 shrink-0" />
@@ -693,10 +701,14 @@ export default function App() {
                 />
               )}
               {tab === "settings" && (
-                <div className="space-y-4">
-                  <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
-                  <PeriodSection startDay={startDay} onChange={changeStartDay} />
-                  <TrashSection catMap={catMap} onRestored={load} />
+                <div className="grid items-start gap-4 xl:grid-cols-2">
+                  <div className="space-y-4">
+                    <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
+                    <PeriodSection startDay={startDay} onChange={changeStartDay} />
+                    <PasswordSection email={userEmail} />
+                    <TrashSection catMap={catMap} onRestored={load} />
+                    <AccountSection onDeleted={signOut} />
+                  </div>
                   <SettingsView
                     email={userEmail}
                     cats={cats}
@@ -706,8 +718,6 @@ export default function App() {
                     }}
                     onSignOut={signOut}
                   />
-                  <PasswordSection email={userEmail} />
-                  <AccountSection onDeleted={signOut} />
                 </div>
               )}
             </div>
@@ -731,9 +741,8 @@ export default function App() {
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-                  tab === id ? "text-indigo-600 dark:text-indigo-300" : "text-neutral-400"
-                }`}
+                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${tab === id ? "text-indigo-600 dark:text-indigo-300" : "text-neutral-400"
+                  }`}
               >
                 <Icon size={22} strokeWidth={tab === id ? 2.4 : 2} />
                 {label}

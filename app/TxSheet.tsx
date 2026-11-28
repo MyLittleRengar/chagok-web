@@ -1,8 +1,16 @@
 "use client";
-import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Star, Trash2, X } from "lucide-react";
 import { Sheet, gradient, inputCls, primaryBtn } from "./ui";
-import { Cat, Tx, learnRule, parseTags, supabase, toLocalInput, uuid } from "./lib";
+import { Cat, Tx, learnRule, parseTags, supabase, toLocalInput, uuid, won } from "./lib";
+
+type Fav = {
+  id: string;
+  merchant: string;
+  amount: number;
+  type: "expense" | "income";
+  category_id: string | null;
+};
 
 export function TxSheet({
   tx,
@@ -26,6 +34,57 @@ export function TxSheet({
   const [tagInput, setTagInput] = useState(() => (tx?.tags ?? []).map((t) => `#${t}`).join(" "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [favs, setFavs] = useState<Fav[]>([]);
+
+  const loadFavs = async () => {
+    const { data, error: err } = await supabase
+      .from("favorites")
+      .select("id, merchant, amount, type, category_id")
+      .order("created_at", { ascending: true });
+    if (!err) setFavs((data ?? []).map((f) => ({ ...(f as Fav), amount: Number(f.amount) })));
+  };
+
+  useEffect(() => {
+    if (!tx) loadFavs();
+  }, [tx]);
+
+  const applyFav = (f: Fav) => {
+    setType(f.type);
+    setAmount(String(f.amount));
+    setMerchant(f.merchant);
+    setCategoryId(f.category_id ?? "");
+    setWhen(toLocalInput(new Date()));
+    setError("");
+    setNote("");
+  };
+
+  const removeFav = async (id: string) => {
+    const { error: err } = await supabase.from("favorites").delete().eq("id", id);
+    if (err) return setError(err.message);
+    setFavs((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const saveFav = async () => {
+    const amt = Number(amount);
+    if (!amt || amt <= 0 || !merchant.trim()) {
+      setNote("");
+      return setError("금액과 내용을 먼저 입력해 주세요");
+    }
+    const { error: err } = await supabase.from("favorites").insert({
+      merchant: merchant.trim(),
+      amount: amt,
+      type,
+      category_id: type === "expense" && categoryId ? categoryId : null,
+    });
+    if (err) {
+      setNote("");
+      return setError(err.code === "23505" ? "이미 즐겨찾기에 있어요" : err.message);
+    }
+    setError("");
+    setNote("즐겨찾기에 저장했어요. 다음부터 내역 추가 창 맨 위에 나타나요");
+    if (!tx) loadFavs();
+  };
 
   const save = async () => {
     const amt = Number(amount);
@@ -71,6 +130,33 @@ export function TxSheet({
   return (
     <Sheet title={tx ? "내역 수정" : "내역 추가"} onClose={onClose}>
       <div className="space-y-3">
+        {!tx && favs.length > 0 && (
+          <div>
+            <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-neutral-500">
+              <Star size={13} className="fill-amber-400 text-amber-400" /> 자주 쓰는 지출
+            </p>
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+              {favs.map((f) => (
+                <div
+                  key={f.id}
+                  className="flex shrink-0 items-center rounded-full bg-amber-50 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/20"
+                >
+                  <button onClick={() => applyFav(f)} className="py-2 pl-3 pr-1.5 font-medium">
+                    {f.merchant} <span className="tabular-nums opacity-70">{won(f.amount)}</span>
+                  </button>
+                  <button
+                    onClick={() => removeFav(f.id)}
+                    aria-label={`${f.merchant} 즐겨찾기 삭제`}
+                    className="flex h-8 w-8 items-center justify-center rounded-full opacity-60 active:opacity-100"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 rounded-2xl bg-neutral-100 p-1 dark:bg-neutral-800">
           {(["expense", "income"] as const).map((v) => (
             <button
@@ -100,7 +186,7 @@ export function TxSheet({
         />
         {type === "expense" && (
           <select
-            className={`${inputCls} [&>option]:text-black`}
+            className={inputCls}
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
           >
@@ -131,7 +217,15 @@ export function TxSheet({
           onChange={(e) => setMemo(e.target.value)}
         />
 
+        <button
+          onClick={saveFav}
+          className="flex items-center gap-1.5 text-sm font-medium text-amber-600 dark:text-amber-400"
+        >
+          <Star size={15} /> 즐겨찾기로 저장
+        </button>
+
         {error && <p className="text-sm text-red-500">{error}</p>}
+        {note && <p className="text-sm text-emerald-600 dark:text-emerald-400">{note}</p>}
 
         <div className="flex gap-2 pt-1">
           {tx && (

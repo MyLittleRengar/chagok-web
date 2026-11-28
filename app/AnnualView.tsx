@@ -1,3 +1,5 @@
+import { ChartTip } from "./ChartTip";
+
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -186,9 +188,12 @@ export function AnnualView({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> })
                   <YAxis hide />
                   <Tooltip
                     cursor={{ fill: "rgba(128,128,128,0.12)" }}
-                    formatter={(v) => won(Number(v))}
-                    labelFormatter={(l) => `${l}월`}
-                    contentStyle={{ color: "#000", borderRadius: 12, border: "none" }}
+                    content={
+                      <ChartTip
+                        names={{ prev: `${year - 1}년`, cur: `${year}년` }}
+                        title={(l) => `${l}월`}
+                      />
+                    }
                   />
                   <Bar dataKey="prev" name={`${year - 1}년`} fill="#c7d2fe" radius={[4, 4, 4, 4]} />
                   <Bar dataKey="cur" name={`${year}년`} fill="#6366f1" radius={[4, 4, 4, 4]} />
