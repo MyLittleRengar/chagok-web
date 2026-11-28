@@ -1,5 +1,3 @@
-import { ChartTip } from "./ChartTip";
-
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -7,6 +5,7 @@ import { ChevronLeft, ChevronRight, TrendingDown, TrendingUp } from "lucide-reac
 import { Badge, ProgressBar, card } from "./ui";
 import { Cat, YM, emojiOf, fetchAll, supabase, won } from "./lib";
 import { currentYM, periodEnd, periodOf, periodStart, useStartDay } from "./period";
+import { ChartTip } from "./ChartTip";
 
 type Row = {
   amount: number;

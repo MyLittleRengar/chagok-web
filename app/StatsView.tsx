@@ -1,5 +1,3 @@
-import { ChartTip } from "./ChartTip";
-
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -8,6 +6,7 @@ import { Badge, ProgressBar, card } from "./ui";
 import { AnnualView } from "./AnnualView";
 import { Cat, Stats, Tx, YM, cardLabel, emojiOf, fetchAll, supabase, won } from "./lib";
 import { periodEnd, periodOf, periodStart, shiftYM, useStartDay } from "./period";
+import { ChartTip } from "./ChartTip";
 
 type Row = { amount: number; type: "expense" | "income"; occurred_at: string };
 type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat> };
