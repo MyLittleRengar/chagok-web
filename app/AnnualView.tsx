@@ -4,6 +4,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recha
 import { ChevronLeft, ChevronRight, TrendingDown, TrendingUp } from "lucide-react";
 import { Badge, ProgressBar, card } from "./ui";
 import { Cat, YM, emojiOf, fetchAll, supabase, won } from "./lib";
+import { currentYM, periodEnd, periodOf, periodStart, useStartDay } from "./period";
 
 type Row = {
   amount: number;
@@ -13,16 +14,18 @@ type Row = {
 };
 
 export function AnnualView({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> }) {
+  const s = useStartDay();
   const [year, setYear] = useState(ym.y);
-  const [loaded, setLoaded] = useState<{ year: number; rows: Row[]; error: string } | null>(null);
-  const nowYear = useMemo(() => new Date().getFullYear(), []);
+  const [loaded, setLoaded] = useState<{ key: string; rows: Row[]; error: string } | null>(null);
+  const now = useMemo(() => currentYM(s), [s]);
+  const key = `${s}-${year}`;
 
-  // 선택한 해와 그 전 해 데이터를 함께 불러옴
+  // 선택한 해와 그 전 해 데이터를 함께 불러옴 (월 시작일 기준의 기간으로 묶음)
   useEffect(() => {
     let alive = true;
     (async () => {
-      const start = new Date(year - 1, 0, 1);
-      const end = new Date(year + 1, 0, 1);
+      const start = periodStart({ y: year - 1, m: 0 }, s);
+      const end = periodEnd({ y: year, m: 11 }, s);
       const res = await fetchAll<Row>((f, t) =>
         supabase
           .from("transactions")
@@ -35,15 +38,15 @@ export function AnnualView({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> })
           .range(f, t)
       );
       if (!alive) return;
-      setLoaded({ year, rows: res.error ? [] : res.data, error: res.error ?? "" });
+      setLoaded({ key, rows: res.error ? [] : res.data, error: res.error ?? "" });
     })();
     return () => {
       alive = false;
     };
-  }, [year]);
+  }, [year, s, key]);
 
-  const loading = loaded?.year !== year;
-  const rows = useMemo(() => (loaded?.year === year ? loaded.rows : []), [loaded, year]);
+  const loading = loaded?.key !== key;
+  const rows = useMemo(() => (loaded?.key === key ? loaded.rows : []), [loaded, key]);
 
   const d = useMemo(() => {
     const months = Array.from({ length: 12 }, (_, i) => ({
@@ -54,30 +57,29 @@ export function AnnualView({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> })
     const catSum = new Map<string, number>();
     let income = 0;
     for (const r of rows) {
-      const dt = new Date(r.occurred_at);
-      const y = dt.getFullYear();
+      const p = periodOf(new Date(r.occurred_at), s);
       if (r.type === "income") {
-        if (y === year) income += r.amount;
+        if (p.y === year) income += r.amount;
         continue;
       }
-      if (y === year) {
-        months[dt.getMonth()].cur += r.amount;
+      if (p.y === year) {
+        months[p.m].cur += r.amount;
         const k = r.category_id ?? "none";
         catSum.set(k, (catSum.get(k) ?? 0) + r.amount);
-      } else if (y === year - 1) {
-        months[dt.getMonth()].prev += r.amount;
+      } else if (p.y === year - 1) {
+        months[p.m].prev += r.amount;
       }
     }
-    const expense = months.reduce((s, m) => s + m.cur, 0);
-    const prevExpense = months.reduce((s, m) => s + m.prev, 0);
-    const lastMonth = year === nowYear ? new Date().getMonth() : 11;
+    const expense = months.reduce((sum, m) => sum + m.cur, 0);
+    const prevExpense = months.reduce((sum, m) => sum + m.prev, 0);
+    const lastMonth = year === now.y ? now.m : 11;
     const active = months.slice(0, lastMonth + 1).filter((m) => m.cur > 0);
     const most = active.length ? active.reduce((a, b) => (b.cur > a.cur ? b : a)) : null;
     const least = active.length ? active.reduce((a, b) => (b.cur < a.cur ? b : a)) : null;
     const cats = [...catSum.entries()]
-      .map(([key, sum]) => {
-        const c = key === "none" ? null : catMap.get(key);
-        return { key, name: c?.name ?? "미분류", color: c?.color ?? "#9ca3af", sum };
+      .map(([k, sum]) => {
+        const c = k === "none" ? null : catMap.get(k);
+        return { key: k, name: c?.name ?? "미분류", color: c?.color ?? "#9ca3af", sum };
       })
       .sort((a, b) => b.sum - a.sum)
       .slice(0, 6);
@@ -91,7 +93,7 @@ export function AnnualView({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> })
       least,
       cats,
     };
-  }, [rows, year, nowYear, catMap]);
+  }, [rows, year, now, s, catMap]);
 
   const diff = d.expense - d.prevExpense;
   const diffPct = d.prevExpense > 0 ? Math.round((Math.abs(diff) / d.prevExpense) * 100) : 0;
@@ -108,7 +110,7 @@ export function AnnualView({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> })
           <span className="min-w-20 px-1 text-center text-sm font-semibold tabular-nums">{year}년</span>
           <button
             className={btn}
-            disabled={year >= nowYear}
+            disabled={year >= now.y}
             onClick={() => setYear(year + 1)}
             aria-label="다음 해"
           >

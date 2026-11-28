@@ -2,9 +2,10 @@
 import { useMemo } from "react";
 import { card } from "./ui";
 import { Tx, YM, short } from "./lib";
+import { dateOfIndex, dayIndex, periodDays, useStartDay } from "./period";
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
-type Cell = { day: number; exp: number; inc: number } | null;
+type Cell = { idx: number; day: number; exp: number; inc: number } | null;
 
 export function CalendarView({
   ym,
@@ -14,26 +15,29 @@ export function CalendarView({
 }: {
   ym: YM;
   txs: Tx[];
-  selected: number | null;
-  onSelect: (d: number | null) => void;
+  selected: number | null; // 기간 시작일부터 며칠째인지 (0부터)
+  onSelect: (idx: number | null) => void;
 }) {
-  const { cells, max, todayDay } = useMemo(() => {
-    const days = new Date(ym.y, ym.m + 1, 0).getDate();
-    const lead = new Date(ym.y, ym.m, 1).getDay();
-    const exp: number[] = Array(days + 1).fill(0);
-    const inc: number[] = Array(days + 1).fill(0);
+  const s = useStartDay();
+  const { cells, max, todayIdx } = useMemo(() => {
+    const days = periodDays(ym, s);
+    const lead = dateOfIndex(ym, s, 0).getDay();
+    const exp: number[] = Array(days).fill(0);
+    const inc: number[] = Array(days).fill(0);
     for (const t of txs) {
-      const d = new Date(t.occurred_at).getDate();
-      if (t.type === "income") inc[d] += t.amount;
-      else exp[d] += t.amount;
+      const i = dayIndex(new Date(t.occurred_at), ym, s);
+      if (i < 0 || i >= days) continue;
+      if (t.type === "income") inc[i] += t.amount;
+      else exp[i] += t.amount;
     }
     const cells: Cell[] = [];
     for (let i = 0; i < lead; i++) cells.push(null);
-    for (let d = 1; d <= days; d++) cells.push({ day: d, exp: exp[d], inc: inc[d] });
-    const now = new Date();
-    const todayDay = now.getFullYear() === ym.y && now.getMonth() === ym.m ? now.getDate() : 0;
-    return { cells, max: Math.max(1, ...exp), todayDay };
-  }, [ym, txs]);
+    for (let i = 0; i < days; i++) {
+      cells.push({ idx: i, day: dateOfIndex(ym, s, i).getDate(), exp: exp[i], inc: inc[i] });
+    }
+    const ti = dayIndex(new Date(), ym, s);
+    return { cells, max: Math.max(1, ...exp), todayIdx: ti >= 0 && ti < days ? ti : -1 };
+  }, [ym, txs, s]);
 
   return (
     <section className={`${card} p-3 sm:p-5`}>
@@ -51,10 +55,10 @@ export function CalendarView({
         {cells.map((c, i) =>
           c ? (
             <button
-              key={c.day}
-              onClick={() => onSelect(selected === c.day ? null : c.day)}
+              key={c.idx}
+              onClick={() => onSelect(selected === c.idx ? null : c.idx)}
               className={`flex aspect-[4/5] flex-col items-center justify-between rounded-xl p-1 text-xs transition ${
-                selected === c.day ? "ring-2 ring-indigo-500" : ""
+                selected === c.idx ? "ring-2 ring-indigo-500" : ""
               }`}
               style={{
                 background:
@@ -63,7 +67,7 @@ export function CalendarView({
             >
               <span
                 className={
-                  c.day === todayDay
+                  c.idx === todayIdx
                     ? "flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 font-bold text-white"
                     : "font-medium"
                 }

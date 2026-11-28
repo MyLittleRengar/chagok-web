@@ -69,3 +69,21 @@ export function lastActive(): number {
     return Date.now();
   }
 }
+
+const MASK_KEY = "chagok:mask";
+
+export function getMaskPref(): boolean {
+  try {
+    return localStorage.getItem(MASK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveMaskPref(v: boolean) {
+  try {
+    localStorage.setItem(MASK_KEY, v ? "1" : "0");
+  } catch {
+    /* 무시 */
+  }
+}

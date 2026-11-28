@@ -5,6 +5,7 @@ import { Chip, card } from "./ui";
 import { TxRow } from "./TxRow";
 import { CalendarView } from "./CalendarView";
 import { Cat, Tx, TxFilter, YM, groupTxs, won } from "./lib";
+import { dateOfIndex, dayIndex, useStartDay } from "./period";
 
 type Props = {
   ym: YM;
@@ -38,6 +39,7 @@ export function TxView({
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [day, setDay] = useState<number | null>(null);
+  const s = useStartDay();
 
   const allTags = useMemo(() => {
     const m = new Map<string, number>();
@@ -68,7 +70,8 @@ export function TxView({
   const sumExp = list.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
   const sumInc = list.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
   const uncat = txs.filter((t) => t.type === "expense" && !t.category_id).length;
-  const dayTxs = day ? txs.filter((t) => new Date(t.occurred_at).getDate() === day) : [];
+  const dayTxs =
+    day !== null ? txs.filter((t) => dayIndex(new Date(t.occurred_at), ym, s) === day) : [];
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -139,11 +142,10 @@ export function TxView({
                 setMode(id);
                 exitSelect();
               }}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
-                mode === id
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${mode === id
                   ? "bg-indigo-600 text-white"
                   : "text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
-              }`}
+                }`}
             >
               <Icon size={18} />
             </button>
@@ -247,7 +249,11 @@ export function TxView({
           {day !== null && (
             <section className={card}>
               <h2 className="font-bold">
-                {ym.m + 1}월 {day}일
+                {dateOfIndex(ym, s, day).toLocaleDateString("ko-KR", {
+                  month: "long",
+                  day: "numeric",
+                  weekday: "short",
+                })}
               </h2>
               {dayTxs.length === 0 ? (
                 <p className="py-8 text-center text-sm text-neutral-500">이 날은 내역이 없어요</p>

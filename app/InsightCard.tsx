@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { card } from "./ui";
 import { Cat, Stats, YM, fetchAll, supabase, won } from "./lib";
+import { dayIndex, periodEnd, periodStart, shiftYM, useStartDay } from "./period";
 
 type Row = {
   amount: number;
@@ -15,6 +16,8 @@ type Insight = { emoji: string; text: string; tone: "good" | "warn" | "info" };
 function build(
   stats: Stats,
   prevRows: Row[],
+  prevYm: YM,
+  s: number,
   budgets: Record<string, number>,
   catMap: Map<string, Cat>
 ): Insight[] {
@@ -22,14 +25,15 @@ function build(
   if (expense === 0) return [];
 
   const nameOf = (key: string) => (key === "none" ? "미분류" : (catMap.get(key)?.name ?? "기타"));
-  // 이번 달이 진행 중이면 지난달 같은 날짜까지만 비교
-  const cutoff = isCurrent ? todayDay : 31;
-  const label = isCurrent ? `지난달 ${cutoff}일까지` : "지난달";
+  // 이번 기간이 진행 중이면 지난 기간의 같은 시점까지만 비교
+  const cutoff = isCurrent ? todayDay : Infinity;
+  const label = isCurrent ? "지난달 같은 시점" : "지난달";
 
   let prevTotal = 0;
   const prevCat = new Map<string, number>();
   for (const r of prevRows) {
-    if (r.type !== "expense" || new Date(r.occurred_at).getDate() > cutoff) continue;
+    if (r.type !== "expense") continue;
+    if (dayIndex(new Date(r.occurred_at), prevYm, s) >= cutoff) continue;
     prevTotal += r.amount;
     const k = r.category_id ?? "none";
     prevCat.set(k, (prevCat.get(k) ?? 0) + r.amount);
@@ -52,7 +56,7 @@ function build(
     }
   }
 
-  // 2) 월말 예상 (이번 달, 7일 이후부터)
+  // 2) 기간 말 예상 (이번 기간, 7일 이후부터)
   if (isCurrent && todayDay >= 7) {
     const projected = Math.round((expense / todayDay) * daysInMonth);
     if (total > 0 && projected > total && expense < total) {
@@ -77,7 +81,7 @@ function build(
     const diff = expense - prevTotal;
     const pct = Math.round((Math.abs(diff) / prevTotal) * 100);
     if (pct < 10) {
-      out.push({ emoji: "⚖️", tone: "info", text: `${label}와 비슷한 수준으로 쓰고 있어요.` });
+      out.push({ emoji: "⚖️", tone: "info", text: `${label}과 비슷한 수준으로 쓰고 있어요.` });
     } else if (diff > 0) {
       out.push({ emoji: "💸", tone: "warn", text: `${label}보다 ${won(diff)} 더 썼어요 (+${pct}%).` });
     } else {
@@ -152,15 +156,17 @@ export function InsightCard({
   budgets: Record<string, number>;
   catMap: Map<string, Cat>;
 }) {
-  const key = `${ym.y}-${ym.m}`;
+  const s = useStartDay();
+  const key = `${s}-${ym.y}-${ym.m}`;
   const [loaded, setLoaded] = useState<{ key: string; rows: Row[] } | null>(null);
 
-  // 지난달 데이터
+  // 지난 기간 데이터
   useEffect(() => {
     let alive = true;
     (async () => {
-      const start = new Date(ym.y, ym.m - 1, 1);
-      const end = new Date(ym.y, ym.m, 1);
+      const prev = shiftYM(ym, -1);
+      const start = periodStart(prev, s);
+      const end = periodEnd(prev, s);
       const res = await fetchAll<Row>((f, t) =>
         supabase
           .from("transactions")
@@ -178,12 +184,12 @@ export function InsightCard({
     return () => {
       alive = false;
     };
-  }, [ym, key]);
+  }, [ym, s, key]);
 
   const ready = loaded?.key === key;
   const items = useMemo(
-    () => (ready && loaded ? build(stats, loaded.rows, budgets, catMap) : []),
-    [ready, loaded, stats, budgets, catMap]
+    () => (ready && loaded ? build(stats, loaded.rows, shiftYM(ym, -1), s, budgets, catMap) : []),
+    [ready, loaded, stats, ym, s, budgets, catMap]
   );
 
   return (

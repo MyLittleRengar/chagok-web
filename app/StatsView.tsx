@@ -5,19 +5,21 @@ import { TrendingDown, TrendingUp } from "lucide-react";
 import { Badge, ProgressBar, card } from "./ui";
 import { AnnualView } from "./AnnualView";
 import { Cat, Stats, Tx, YM, cardLabel, emojiOf, fetchAll, supabase, won } from "./lib";
+import { periodEnd, periodOf, periodStart, shiftYM, useStartDay } from "./period";
 
 type Row = { amount: number; type: "expense" | "income"; occurred_at: string };
 type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat> };
 
 function MonthlyStats({ ym, txs, stats, catMap }: Props) {
+  const s = useStartDay();
   const [rows, setRows] = useState<Row[]>([]);
 
   // 최근 6개월 데이터 (내역이 바뀔 때마다 다시 불러옴)
   useEffect(() => {
     let alive = true;
     (async () => {
-      const start = new Date(ym.y, ym.m - 5, 1);
-      const end = new Date(ym.y, ym.m + 1, 1);
+      const start = periodStart(shiftYM(ym, -5), s);
+      const end = periodEnd(ym, s);
       const res = await fetchAll<Row>((f, t) =>
         supabase
           .from("transactions")
@@ -39,7 +41,7 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
     return () => {
       alive = false;
     };
-  }, [ym, txs]);
+  }, [ym, txs, s]);
 
   const months = useMemo(() => {
     const b = Array.from({ length: 6 }, (_, i) => {
@@ -47,14 +49,14 @@ function MonthlyStats({ ym, txs, stats, catMap }: Props) {
       return { y: d.getFullYear(), m: d.getMonth(), label: `${d.getMonth() + 1}월`, expense: 0, income: 0 };
     });
     for (const r of rows) {
-      const d = new Date(r.occurred_at);
-      const i = b.findIndex((x) => x.y === d.getFullYear() && x.m === d.getMonth());
+      const p = periodOf(new Date(r.occurred_at), s);
+      const i = b.findIndex((x) => x.y === p.y && x.m === p.m);
       if (i < 0) continue;
       if (r.type === "income") b[i].income += r.amount;
       else b[i].expense += r.amount;
     }
     return b;
-  }, [rows, ym]);
+  }, [rows, ym, s]);
 
   const cur = months[5].expense;
   const prev = months[4].expense;

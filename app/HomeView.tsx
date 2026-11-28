@@ -36,6 +36,12 @@ export function HomeView({ ym, stats, txs, cats, catMap, budgets, onOpen, onCat,
   const avg = Math.round(expense / Math.max(1, isCurrent ? todayDay : daysInMonth));
   const biggest = txs.filter((t) => t.type === "expense").sort((a, b) => b.amount - a.amount)[0];
   const topCat = byCategory[0];
+  const leftDays = daysInMonth - todayDay + 1;
+  const perDay =
+    totalBudget > 0
+      ? Math.floor((totalBudget - (expense - stats.todaySpent)) / Math.max(1, leftDays))
+      : 0;
+  const todayLeft = perDay - stats.todaySpent;
 
   return (
     <div className="fade-in space-y-4">
@@ -65,9 +71,26 @@ export function HomeView({ ym, stats, txs, cats, catMap, budgets, onOpen, onCat,
             </div>
           </button>
         )}
+        {totalBudget > 0 && isCurrent && (
+          <div className="relative mt-4 rounded-2xl bg-white/15 px-4 py-3">
+            <p className="text-xs text-white/80">오늘 쓸 수 있는 금액</p>
+            {perDay > 0 ? (
+              <>
+                <p className="mt-0.5 text-xl font-extrabold tabular-nums">
+                  {todayLeft >= 0 ? won(todayLeft) : `${won(-todayLeft)} 초과`}
+                </p>
+                <p className="mt-0.5 text-xs text-white/75">
+                  하루 권장 {won(perDay)} · 오늘 {won(stats.todaySpent)} 사용
+                </p>
+              </>
+            ) : (
+              <p className="mt-0.5 text-sm font-semibold">이번 달 예산을 모두 사용했어요</p>
+            )}
+          </div>
+        )}
       </section>
 
-      { insight }
+      {insight}
       {/* 미분류 알림 */}
       {uncatCount > 0 && (
         <button
@@ -175,8 +198,8 @@ export function HomeView({ ym, stats, txs, cats, catMap, budgets, onOpen, onCat,
                 <Bar dataKey="amount" radius={[6, 6, 6, 6]}>
                   {daily.map((d) => (
                     <Cell
-                      key={d.day}
-                      fill={isCurrent && d.day === todayDay ? "#6366f1" : "#a5b4fc"}
+                      key={d.idx}
+                      fill={isCurrent && d.idx === todayDay - 1 ? "#6366f1" : "#a5b4fc"}
                     />
                   ))}
                 </Bar>

@@ -1,4 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
+import { dayIndex, periodDays, periodOf, periodStart, sameYM } from "./period";
+import type { YM } from "./period";
+
+export type { YM } from "./period";
 
 export const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -18,10 +22,9 @@ export type Tx = {
   card_name?: string | null;
 };
 export type Cat = { id: string; name: string; color: string | null };
-export type YM = { y: number; m: number };
 export type Tab = "home" | "tx" | "stats" | "budget" | "settings";
 export type TxFilter = "all" | "expense" | "income" | "uncat";
-export type DayStat = { day: number; amount: number };
+export type DayStat = { idx: number; day: number; amount: number };
 export type CatStat = { key: string; name: string; color: string; sum: number };
 export type Group = { key: string; label: string; spend: number; items: Tx[] };
 export type Stats = {
@@ -31,9 +34,10 @@ export type Stats = {
   byCategory: CatStat[];
   spentByKey: Record<string, number>;
   isCurrent: boolean;
-  todayDay: number;
-  daysInMonth: number;
+  todayDay: number; // 이번 기간이 시작된 지 며칠째인지 (지난 기간이면 전체 일수)
+  daysInMonth: number; // 기간의 전체 일수
   uncatCount: number;
+  todaySpent: number;
 };
 
 export const TX_COLUMNS =
@@ -50,6 +54,7 @@ export const EMPTY_STATS: Stats = {
   todayDay: 0,
   daysInMonth: 30,
   uncatCount: 0,
+  todaySpent: 0,
 };
 
 export const PALETTE = [
@@ -63,11 +68,18 @@ const EMOJI: Record<string, string> = {
 };
 export const emojiOf = (name?: string) => (name && EMOJI[name]) || "💳";
 
-export const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+// 금액 가리기: 켜 두면 won()과 short()가 숫자를 가린 문자열을 돌려줌
+let MASK = false;
+export const setMask = (v: boolean) => {
+  MASK = v;
+};
+export const won = (n: number) => (MASK ? "•••••원" : `${n.toLocaleString("ko-KR")}원`);
 export const short = (n: number) =>
-  n >= 10000
-    ? `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`
-    : n.toLocaleString("ko-KR");
+  MASK
+    ? "•••"
+    : n >= 10000
+      ? `${(Math.round(n / 1000) / 10).toLocaleString("ko-KR")}만`
+      : n.toLocaleString("ko-KR");
 export const pad = (n: number) => String(n).padStart(2, "0");
 
 // http://192.168.x.x 처럼 보안 연결이 아닌 곳에서는 crypto.randomUUID가 없어서 직접 만듦
@@ -87,6 +99,7 @@ export function toLocalInput(d: Date) {
 // 안드로이드 앱이 card_name에 저장한 패키지명을 사람이 읽는 이름으로 바꿈
 const CARD_PREFIXES: [string, string][] = [
   ["com.kbcard", "KB Pay"],
+  ["com.kbstar", "KB스타뱅킹"],
   ["com.shcard", "신한카드"],
   ["com.shinhan", "신한 SOL"],
   ["com.kakaobank", "카카오뱅크"],
@@ -95,7 +108,7 @@ const CARD_PREFIXES: [string, string][] = [
   ["com.naverfin", "네이버페이"],
   ["com.nonghyup", "농협"],
   ["nh.", "농협"],
-  ["com.iM", "iM뱅크"],
+  ["kr.co.dgb", "iM뱅크"],
   ["com.dgb", "iM뱅크"],
 ];
 
@@ -134,17 +147,27 @@ export async function fetchAll<T>(
   return { data: all, error: null };
 }
 
-export function computeStats(txs: Tx[], ym: YM, catMap: Map<string, Cat>): Stats {
+export function computeStats(
+  txs: Tx[],
+  ym: YM,
+  catMap: Map<string, Cat>,
+  startDay: number
+): Stats {
   const today = new Date();
-  const daysInMonth = new Date(ym.y, ym.m + 1, 0).getDate();
-  const daily: DayStat[] = Array.from({ length: daysInMonth }, (_, i) => ({
-    day: i + 1,
+  const days = periodDays(ym, startDay);
+  const first = periodStart(ym, startDay);
+  const daily: DayStat[] = Array.from({ length: days }, (_, i) => ({
+    idx: i,
+    day: new Date(first.getFullYear(), first.getMonth(), first.getDate() + i).getDate(),
     amount: 0,
   }));
+  const isCurrent = sameYM(ym, periodOf(today, startDay));
+  const todayIdx = dayIndex(today, ym, startDay);
   const sums = new Map<string, number>();
   let expense = 0;
   let income = 0;
   let uncatCount = 0;
+  let todaySpent = 0;
 
   for (const t of txs) {
     if (t.type === "income") {
@@ -152,7 +175,9 @@ export function computeStats(txs: Tx[], ym: YM, catMap: Map<string, Cat>): Stats
       continue;
     }
     expense += t.amount;
-    daily[new Date(t.occurred_at).getDate() - 1].amount += t.amount;
+    const i = dayIndex(new Date(t.occurred_at), ym, startDay);
+    if (i >= 0 && i < days) daily[i].amount += t.amount;
+    if (isCurrent && i === todayIdx) todaySpent += t.amount;
     const k = t.category_id ?? "none";
     sums.set(k, (sums.get(k) ?? 0) + t.amount);
     if (!t.category_id) uncatCount++;
@@ -171,10 +196,11 @@ export function computeStats(txs: Tx[], ym: YM, catMap: Map<string, Cat>): Stats
     daily,
     byCategory,
     spentByKey: Object.fromEntries(sums),
-    isCurrent: ym.y === today.getFullYear() && ym.m === today.getMonth(),
-    todayDay: today.getDate(),
-    daysInMonth,
+    isCurrent,
+    todayDay: isCurrent ? todayIdx + 1 : days,
+    daysInMonth: days,
     uncatCount,
+    todaySpent,
   };
 }
 
