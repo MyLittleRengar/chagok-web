@@ -56,3 +56,50 @@ select optgroup {
 @media (prefers-reduced-motion: reduce) {
   .fade-in { animation: none; }
 }
+:root {
+  --ac1: #6366f1;
+  --ac2: #8b5cf6;
+  --ac3: #d946ef;
+  --ac-main: #6366f1;
+  --ac-light: #a5b4fc;
+  --ac-lighter: #c7d2fe;
+}
+
+html[data-accent="blue"] {
+  --color-indigo-50: #eff6ff; --color-indigo-100: #dbeafe; --color-indigo-200: #bfdbfe;
+  --color-indigo-300: #93c5fd; --color-indigo-400: #60a5fa; --color-indigo-500: #3b82f6;
+  --color-indigo-600: #2563eb; --color-indigo-700: #1d4ed8; --color-indigo-800: #1e40af;
+  --color-indigo-900: #1e3a8a; --color-indigo-950: #172554;
+  --ac1: #3b82f6; --ac2: #2563eb; --ac3: #06b6d4;
+  --ac-main: #3b82f6; --ac-light: #93c5fd; --ac-lighter: #bfdbfe;
+}
+html[data-accent="emerald"] {
+  --color-indigo-50: #ecfdf5; --color-indigo-100: #d1fae5; --color-indigo-200: #a7f3d0;
+  --color-indigo-300: #6ee7b7; --color-indigo-400: #34d399; --color-indigo-500: #10b981;
+  --color-indigo-600: #059669; --color-indigo-700: #047857; --color-indigo-800: #065f46;
+  --color-indigo-900: #064e3b; --color-indigo-950: #022c22;
+  --ac1: #10b981; --ac2: #059669; --ac3: #14b8a6;
+  --ac-main: #10b981; --ac-light: #6ee7b7; --ac-lighter: #a7f3d0;
+}
+html[data-accent="rose"] {
+  --color-indigo-50: #fff1f2; --color-indigo-100: #ffe4e6; --color-indigo-200: #fecdd3;
+  --color-indigo-300: #fda4af; --color-indigo-400: #fb7185; --color-indigo-500: #f43f5e;
+  --color-indigo-600: #e11d48; --color-indigo-700: #be123c; --color-indigo-800: #9f1239;
+  --color-indigo-900: #881337; --color-indigo-950: #4c0519;
+  --ac1: #f43f5e; --ac2: #e11d48; --ac3: #f97316;
+  --ac-main: #f43f5e; --ac-light: #fda4af; --ac-lighter: #fecdd3;
+}
+html[data-accent="orange"] {
+  --color-indigo-50: #fff7ed; --color-indigo-100: #ffedd5; --color-indigo-200: #fed7aa;
+  --color-indigo-300: #fdba74; --color-indigo-400: #fb923c; --color-indigo-500: #f97316;
+  --color-indigo-600: #ea580c; --color-indigo-700: #c2410c; --color-indigo-800: #9a3412;
+  --color-indigo-900: #7c2d12; --color-indigo-950: #431407;
+  --ac1: #f97316; --ac2: #ea580c; --ac3: #f43f5e;
+  --ac-main: #f97316; --ac-light: #fdba74; --ac-lighter: #fed7aa;
+}
+
+/* 차트(SVG)에 하드코딩된 보라색을 선택한 강조 색으로 바꿈 */
+html[data-accent] [fill="#6366f1"] { fill: var(--ac-main); }
+html[data-accent] [fill="#a5b4fc"] { fill: var(--ac-light); }
+html[data-accent] [fill="#c7d2fe"] { fill: var(--ac-lighter); }
+html[data-accent] [stroke="#6366f1"] { stroke: var(--ac-main); }

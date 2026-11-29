@@ -6,6 +6,7 @@ import { ColorPicker } from "./ColorPicker";
 import { PASTEL } from "./colors";
 import { Cat, TX_COLUMNS, Tx, emojiOf, pad, supabase } from "./lib";
 import { CategoryManager } from "./CategoryManager";
+import { RuleTools } from "./RuleTools";
 
 type Rule = { id: string; keyword: string; category_id: string };
 
@@ -274,6 +275,7 @@ export function SettingsView({
             <Plus size={18} /> 규칙 추가
           </button>
         </div>
+        <RuleTools onDone={onCatsChanged} />
         <p className="mt-3 text-xs text-neutral-500">
           규칙은 앞으로 들어오는 새 내역부터 적용돼요. 이미 있는 내역은 내역 탭에서 카테고리를 한 번 바꾸면 같은 가맹점의 미분류 건이 함께 정리돼요.
         </p>

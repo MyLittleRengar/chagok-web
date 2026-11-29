@@ -87,3 +87,52 @@ export function saveMaskPref(v: boolean) {
     /* 무시 */
   }
 }
+
+export type AccentId = "indigo" | "blue" | "emerald" | "rose" | "orange";
+
+export const ACCENTS: { id: AccentId; label: string; color: string }[] = [
+  { id: "indigo", label: "보라", color: "#6366f1" },
+  { id: "blue", label: "파랑", color: "#3b82f6" },
+  { id: "emerald", label: "초록", color: "#10b981" },
+  { id: "rose", label: "핑크", color: "#f43f5e" },
+  { id: "orange", label: "주황", color: "#f97316" },
+];
+
+const ACCENT_KEY = "accent";
+
+export function getAccent(): AccentId {
+  try {
+    const v = localStorage.getItem(ACCENT_KEY);
+    return ACCENTS.some((a) => a.id === v) ? (v as AccentId) : "indigo";
+  } catch {
+    return "indigo";
+  }
+}
+
+export function setAccent(a: AccentId) {
+  try {
+    localStorage.setItem(ACCENT_KEY, a);
+  } catch {
+    /* 무시 */
+  }
+  if (a === "indigo") delete document.documentElement.dataset.accent;
+  else document.documentElement.dataset.accent = a;
+}
+
+const SB_KEY = "chagok:sidebar";
+
+export function getSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SB_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveSidebarCollapsed(v: boolean) {
+  try {
+    localStorage.setItem(SB_KEY, v ? "1" : "0");
+  } catch {
+    /* 무시 */
+  }
+}

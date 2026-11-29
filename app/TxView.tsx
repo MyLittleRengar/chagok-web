@@ -516,7 +516,7 @@ export function TxView({
       )}
 
       {selectMode && (
-        <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 lg:bottom-6 lg:pl-64">
+        <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 lg:bottom-6 lg:pl-[var(--sbw,16rem)]">
           <div className="fade-in flex w-full max-w-lg items-center gap-2 rounded-2xl bg-neutral-900 p-2 text-white shadow-2xl dark:bg-neutral-100 dark:text-neutral-900">
             <span className="shrink-0 pl-2 text-sm font-semibold">{selected.size}개</span>
             <select

@@ -14,6 +14,9 @@ import {
   ReceiptText,
   Settings,
   WifiOff,
+  ChevronsLeft,
+  ChevronsRight,
+  Search,
 } from "lucide-react";
 import {
   Cat,
@@ -52,6 +55,9 @@ import {
   lastActive,
   saveMaskPref,
   touchActive,
+  getSidebarCollapsed,
+  saveSidebarCollapsed,
+  setThemePref
 } from "./prefs";
 import { Logo, card, gradient, inputCls, primaryBtn } from "./ui";
 import { HomeView } from "./HomeView";
@@ -77,6 +83,10 @@ import { ShortcutsCard, ShortcutsSheet } from "./ShortcutsSheet";
 import { HomeLayout, defaultLayout, loadLayout, saveLayout } from "./homecards";
 import { MfaGate } from "./MfaGate";
 import { MfaSection } from "./MfaSection";
+import { CleanupView } from "./CleanupView";
+import { Command, CommandPalette } from "./CommandPalette";
+import { TagManager } from "./TagManager";
+import { AccentSection } from "./AccentSection";
 
 const APP_NAME = "차곡";
 const TAGLINE = "차곡차곡 쌓이는 가계부";
@@ -151,6 +161,9 @@ export default function App() {
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(defaultLayout);
   const [helpOpen, setHelpOpen] = useState(false);
   const [mfa, setMfa] = useState<"checking" | "ok" | "need">("checking");
+  const [txPane, setTxPane] = useState<"list" | "cleanup">("list");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sbCollapsed, setSbCollapsed] = useState(false);
   const [ovr, setOvr] = useState<Override[]>([]);
   const [carryOn, setCarryOn] = useState(false);
   const [prevSpent, setPrevSpent] = useState<{ key: string; snap: SpentSnap } | null>(null);
@@ -197,6 +210,7 @@ export default function App() {
     setYm(currentYM(s));
     setIdleMin(getIdleMinutes());
     setHomeLayout(loadLayout());
+    setSbCollapsed(getSidebarCollapsed());
     const m = getMaskPref();
     setMask(m);
     setMaskOn(m);
@@ -666,6 +680,51 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [uid, sheet, detail, helpOpen, tab, stats.isCurrent]);
 
+  const toggleSidebar = () => {
+    const v = !sbCollapsed;
+    saveSidebarCollapsed(v);
+    setSbCollapsed(v);
+  };
+
+  // Ctrl+K(Mac은 Cmd+K)로 명령 팔레트 열기
+  useEffect(() => {
+    if (!uid) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [uid]);
+
+  const commands: Command[] = [
+    { id: "go-home", label: "홈으로 이동", hint: "1", keywords: "home", run: () => setTab("home") },
+    { id: "go-tx", label: "내역으로 이동", hint: "2", keywords: "list 거래", run: () => setTab("tx") },
+    { id: "go-stats", label: "통계로 이동", hint: "3", keywords: "stats 분석", run: () => setTab("stats") },
+    { id: "go-plan", label: "계획으로 이동", hint: "4", keywords: "예산 목표 반복 할부", run: () => setTab("budget") },
+    { id: "go-settings", label: "설정으로 이동", hint: "5", keywords: "settings 카테고리 태그", run: () => setTab("settings") },
+    { id: "add", label: "내역 추가", hint: "N", keywords: "입력 새 추가", run: () => setSheet({ tx: null }) },
+    {
+      id: "cleanup",
+      label: "정리함 열기",
+      keywords: "미분류 중복 확인 필요 정리",
+      run: () => {
+        setTab("tx");
+        setTxPane("cleanup");
+      },
+    },
+    { id: "prev", label: "이전 달로", hint: "←", run: () => moveMonth(-1) },
+    { id: "next", label: "다음 달로", hint: "→", run: () => moveMonth(1) },
+    { id: "mask", label: maskOn ? "금액 보이기" : "금액 가리기", keywords: "숨기기 가리기", run: toggleMask },
+    { id: "theme-light", label: "라이트 테마로", keywords: "밝게", run: () => setThemePref("light") },
+    { id: "theme-dark", label: "다크 테마로", keywords: "어둡게", run: () => setThemePref("dark") },
+    { id: "theme-system", label: "기기 설정 테마로", run: () => setThemePref("system") },
+    { id: "help", label: "단축키 도움말", hint: "?", run: () => setHelpOpen(true) },
+    { id: "logout", label: "로그아웃", run: () => signOut() },
+  ];
+
   // ── 로딩 ──
   if (!authReady || !ym) {
     return (
@@ -739,30 +798,57 @@ export default function App() {
     <StartDayContext.Provider value={startDay}>
       <AliasContext.Provider value={aliases}>
         <DetailContext.Provider value={setDetail}>
-          <div className="min-h-dvh bg-[#f6f7fb] text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+          <div
+            className="min-h-dvh bg-[#f6f7fb] text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100"
+            style={{ "--sbw": sbCollapsed ? "5rem" : "16rem" } as React.CSSProperties}
+          >
             {/* 사이드바 (PC) */}
-            <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-black/5 bg-white/70 p-5 backdrop-blur-xl lg:flex dark:border-white/10 dark:bg-neutral-900/60">
-              <div className="mb-8 flex items-center gap-3 px-2">
-                <Logo size={36} />
-                <div>
-                  <p className="text-lg font-extrabold leading-tight tracking-tight">{APP_NAME}</p>
-                  <p className="text-[11px] text-neutral-500">{TAGLINE}</p>
-                </div>
+            <aside
+              className={`fixed inset-y-0 left-0 hidden flex-col border-r border-black/5 bg-white/70 backdrop-blur-xl transition-[width] lg:flex lg:w-[var(--sbw)] dark:border-white/10 dark:bg-neutral-900/60 ${sbCollapsed ? "p-3" : "p-5"
+                }`}
+            >
+              <div className={`mb-6 flex items-center ${sbCollapsed ? "justify-center" : "gap-3 px-2"}`}>
+                <Logo size={sbCollapsed ? 32 : 36} />
+                {!sbCollapsed && (
+                  <div>
+                    <p className="text-lg font-extrabold leading-tight tracking-tight">{APP_NAME}</p>
+                    <p className="text-[11px] text-neutral-500">{TAGLINE}</p>
+                  </div>
+                )}
               </div>
+
+              <button
+                onClick={() => setPaletteOpen(true)}
+                title="빠른 실행 (Ctrl+K)"
+                className={`mb-3 flex h-10 items-center rounded-2xl bg-neutral-100 text-sm text-neutral-500 active:bg-neutral-200 dark:bg-neutral-800 ${sbCollapsed ? "justify-center" : "gap-2 px-3"
+                  }`}
+              >
+                <Search size={16} />
+                {!sbCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">빠른 실행</span>
+                    <kbd className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold dark:bg-neutral-700">
+                      Ctrl K
+                    </kbd>
+                  </>
+                )}
+              </button>
 
               <nav className="flex-1 space-y-1">
                 {NAV.map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
                     onClick={() => setTab(id)}
-                    className={`flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-sm font-medium transition ${tab === id
-                      ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
-                      : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                    title={label}
+                    className={`flex h-11 w-full items-center rounded-2xl text-sm font-medium transition ${sbCollapsed ? "justify-center" : "gap-3 px-3"
+                      } ${tab === id
+                        ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
+                        : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
                       }`}
                   >
                     <Icon size={20} />
-                    <span className="flex-1 text-left">{label}</span>
-                    {id === "tx" && stats.uncatCount > 0 && (
+                    {!sbCollapsed && <span className="flex-1 text-left">{label}</span>}
+                    {!sbCollapsed && id === "tx" && stats.uncatCount > 0 && (
                       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
                         {stats.uncatCount}
                       </span>
@@ -773,33 +859,55 @@ export default function App() {
 
               <button
                 onClick={openAdd}
-                className={`${primaryBtn} mb-4 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/25`}
+                title="내역 추가"
+                className={`${primaryBtn} mb-3 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/25`}
                 style={{ backgroundImage: gradient }}
               >
-                <Plus size={20} /> 내역 추가
+                <Plus size={20} />
+                {!sbCollapsed && "내역 추가"}
               </button>
 
-              <div className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-800">
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
-                  style={{ backgroundImage: gradient }}
-                >
-                  {userEmail.slice(0, 1).toUpperCase()}
-                </div>
-                <p className="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
-                  {userEmail}
-                </p>
+              {sbCollapsed ? (
                 <button
                   onClick={signOut}
-                  aria-label="로그아웃"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-500 hover:bg-white dark:hover:bg-neutral-700"
+                  title="로그아웃"
+                  className="mb-2 flex h-10 items-center justify-center rounded-2xl text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 >
-                  <LogOut size={16} />
+                  <LogOut size={18} />
                 </button>
-              </div>
+              ) : (
+                <div className="mb-2 flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-800">
+                  <div
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                    style={{ backgroundImage: gradient }}
+                  >
+                    {userEmail.slice(0, 1).toUpperCase()}
+                  </div>
+                  <p className="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
+                    {userEmail}
+                  </p>
+                  <button
+                    onClick={signOut}
+                    aria-label="로그아웃"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-500 hover:bg-white dark:hover:bg-neutral-700"
+                  >
+                    <LogOut size={16} />
+                  </button>
+                </div>
+              )}
+
+              <button
+                onClick={toggleSidebar}
+                title={sbCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
+                className={`flex h-9 items-center rounded-xl text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${sbCollapsed ? "justify-center" : "gap-2 px-3"
+                  }`}
+              >
+                {sbCollapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
+                {!sbCollapsed && "사이드바 접기"}
+              </button>
             </aside>
 
-            <div className="lg:pl-64">
+            <div className="transition-[padding] lg:pl-[var(--sbw)]">
               {/* 상단 바 */}
               <header className="sticky top-0 z-10 bg-[#f6f7fb]/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:bg-neutral-950/80">
                 <div className={`mx-auto flex ${WIDTH[tab]} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}>
@@ -817,6 +925,13 @@ export default function App() {
                         onMove={moveMonth}
                       />
                     )}
+                    <button
+                      onClick={() => setPaletteOpen(true)}
+                      aria-label="빠른 실행"
+                      className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
+                    >
+                      <Search size={19} />
+                    </button>
                     <button
                       onClick={toggleMask}
                       aria-label={maskOn ? "금액 보이기" : "금액 가리기"}
@@ -858,20 +973,50 @@ export default function App() {
                     />
                   )}
                   {tab === "tx" && (
-                    <TxView
-                      key={`${startDay}-${ym.y}-${ym.m}`}
-                      ym={ym}
-                      txs={txs}
-                      cats={cats}
-                      catMap={catMap}
-                      filter={txFilter}
-                      setFilter={setTxFilter}
-                      onOpen={(t) => setSheet({ tx: t })}
-                      onCat={changeCategory}
-                      onBulkCategory={bulkCategory}
-                      onBulkDelete={deleteTx}
-                      onBulkType={bulkType}
-                    />
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 rounded-2xl bg-white p-1 ring-1 ring-black/5 sm:max-w-xs dark:bg-neutral-900 dark:ring-white/10">
+                        {(
+                          [
+                            { id: "list", label: "내역" },
+                            { id: "cleanup", label: "정리함" },
+                          ] as const
+                        ).map((o) => (
+                          <button
+                            key={o.id}
+                            onClick={() => setTxPane(o.id)}
+                            className={`h-10 rounded-xl text-sm font-semibold transition ${txPane === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
+                              }`}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                      {txPane === "list" ? (
+                        <TxView
+                          key={`${startDay}-${ym.y}-${ym.m}`}
+                          ym={ym}
+                          txs={txs}
+                          cats={cats}
+                          catMap={catMap}
+                          filter={txFilter}
+                          setFilter={setTxFilter}
+                          onOpen={(t) => setSheet({ tx: t })}
+                          onCat={changeCategory}
+                          onBulkCategory={bulkCategory}
+                          onBulkDelete={deleteTx}
+                          onBulkType={bulkType}
+                        />
+                      ) : (
+                        <CleanupView
+                          cats={cats}
+                          catMap={catMap}
+                          txs={txs}
+                          onOpen={(t) => setSheet({ tx: t })}
+                          onCat={changeCategory}
+                          onDelete={deleteTx}
+                        />
+                      )}
+                    </div>
                   )}
                   {tab === "stats" &&
                     (offline ? (
@@ -905,9 +1050,11 @@ export default function App() {
                       <div className="space-y-4">
                         <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
                         <HomeCardsSection layout={homeLayout} onChange={changeLayout} />
+                        <AccentSection />
                         <ShortcutsCard />
                         <PeriodSection startDay={startDay} onChange={changeStartDay} />
                         <AliasSection aliases={aliases} onChanged={loadAliases} />
+                        <TagManager onChanged={load} />
                         <PasswordSection email={userEmail} />
                         <MfaSection />
                         <TrashSection catMap={catMap} onRestored={load} />
@@ -980,6 +1127,13 @@ export default function App() {
             )}
 
             {helpOpen && <ShortcutsSheet onClose={() => setHelpOpen(false)} />}
+            {paletteOpen && (
+              <CommandPalette
+                commands={commands}
+                onClose={() => setPaletteOpen(false)}
+                onOpenTx={(t) => setSheet({ tx: t })}
+              />
+            )}
             <Toast toast={toast} onClose={closeToast} />
           </div>
         </DetailContext.Provider>

@@ -9,7 +9,7 @@ export const card =
 export const inputCls =
   "h-12 w-full rounded-2xl bg-neutral-100 px-4 text-base outline-none ring-1 ring-transparent " +
   "focus:ring-indigo-500 dark:bg-neutral-800";
-export const gradient = "linear-gradient(135deg,#6366f1,#8b5cf6 55%,#d946ef)";
+export const gradient = "linear-gradient(135deg,var(--ac1),var(--ac2) 55%,var(--ac3))";
 export const primaryBtn = "h-12 rounded-2xl font-semibold text-white active:opacity-90 disabled:opacity-50";
 
 export function Logo({ size = 32 }: { size?: number }) {
@@ -51,7 +51,8 @@ export function ProgressBar({
 }) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   const ratio = max > 0 ? value / max : 0;
-  const fill = ratio > 1 ? "#ef4444" : ratio >= 0.8 ? "#f59e0b" : color;
+  const base = color === "#6366f1" ? "var(--ac1)" : color;
+  const fill = ratio > 1 ? "#ef4444" : ratio >= 0.8 ? "#f59e0b" : base;
   return (
     <div className="h-2.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
       <div
@@ -74,11 +75,10 @@ export function Chip({
   return (
     <button
       onClick={onClick}
-      className={`h-9 shrink-0 rounded-full px-4 text-sm font-medium transition ${
-        active
+      className={`h-9 shrink-0 rounded-full px-4 text-sm font-medium transition ${active
           ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
           : "bg-white text-neutral-600 ring-1 ring-black/5 dark:bg-neutral-900 dark:text-neutral-300 dark:ring-white/10"
-      }`}
+        }`}
     >
       {children}
     </button>
