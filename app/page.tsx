@@ -75,6 +75,8 @@ import { Override, SpentSnap, computeBudgets } from "./budget";
 import { HomeCardsSection } from "./HomeCardsSection";
 import { ShortcutsCard, ShortcutsSheet } from "./ShortcutsSheet";
 import { HomeLayout, defaultLayout, loadLayout, saveLayout } from "./homecards";
+import { MfaGate } from "./MfaGate";
+import { MfaSection } from "./MfaSection";
 
 const APP_NAME = "차곡";
 const TAGLINE = "차곡차곡 쌓이는 가계부";
@@ -148,6 +150,7 @@ export default function App() {
   const [detail, setDetail] = useState<DetailTarget | null>(null);
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(defaultLayout);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [mfa, setMfa] = useState<"checking" | "ok" | "need">("checking");
   const [ovr, setOvr] = useState<Override[]>([]);
   const [carryOn, setCarryOn] = useState(false);
   const [prevSpent, setPrevSpent] = useState<{ key: string; snap: SpentSnap } | null>(null);
@@ -218,6 +221,24 @@ export default function App() {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  // 2단계 인증을 켠 계정이면 코드 확인이 끝났는지 점검
+  useEffect(() => {
+    if (!uid) {
+      setMfa("checking");
+      return;
+    }
+    let alive = true;
+    (async () => {
+      const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (!alive) return;
+      if (error || !data) return setMfa("ok"); // 확인하지 못하면 서버가 판단하도록 통과
+      setMfa(data.nextLevel === "aal2" && data.currentLevel !== "aal2" ? "need" : "ok");
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [uid]);
 
   // 서버에 저장된 월 시작일을 가져옴 (인터넷이 없거나 설정이 없으면 기기에 저장된 값을 유지)
   useEffect(() => {
@@ -704,6 +725,13 @@ export default function App() {
     );
   }
 
+  if (mfa === "checking") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center text-neutral-500">확인 중...</div>
+    );
+  }
+  if (mfa === "need") return <MfaGate onSignOut={signOut} />;
+
   const userEmail = session.user.email ?? "";
   const openAdd = () => setSheet({ tx: null });
 
@@ -881,6 +909,7 @@ export default function App() {
                         <PeriodSection startDay={startDay} onChange={changeStartDay} />
                         <AliasSection aliases={aliases} onChanged={loadAliases} />
                         <PasswordSection email={userEmail} />
+                        <MfaSection />
                         <TrashSection catMap={catMap} onRestored={load} />
                         <AccountSection onDeleted={signOut} />
                       </div>
