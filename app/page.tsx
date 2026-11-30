@@ -17,6 +17,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Search,
+  Landmark,
 } from "lucide-react";
 import {
   Cat,
@@ -91,6 +92,7 @@ import { Custom, DateRange, RangeMode, buildRange, computeRangeStats, shiftAncho
 import { RangeBar, RangeSel, RangeSheet } from "./RangeBar";
 import { SessionsSection } from "./SessionsSection";
 import { ActivitySection } from "./ActivitySection";
+import { AssetsView } from "./AssetsView";
 
 const NO_TXS: Tx[] = [];
 const APP_NAME = "차곡";
@@ -101,6 +103,7 @@ const NAV = [
   { id: "tx", label: "내역", icon: ReceiptText },
   { id: "stats", label: "통계", icon: ChartPie },
   { id: "budget", label: "계획", icon: CalendarCheck },
+  { id: "assets", label: "자산", icon: Landmark },
   { id: "settings", label: "설정", icon: Settings },
 ] as const;
 
@@ -109,6 +112,7 @@ const TITLES: Record<Tab, string> = {
   tx: "내역",
   stats: "통계",
   budget: "계획",
+  assets: "자산",
   settings: "설정",
 };
 
@@ -118,6 +122,7 @@ const WIDTH: Record<Tab, string> = {
   tx: "max-w-5xl",
   stats: "max-w-6xl",
   budget: "max-w-5xl",
+  assets: "max-w-5xl",
   settings: "max-w-[1600px]",
 };
 
@@ -741,7 +746,7 @@ export default function App() {
   // PC 단축키 (입력 중이거나 창이 열려 있으면 동작하지 않음)
   useEffect(() => {
     if (!uid) return;
-    const tabs: Tab[] = ["home", "tx", "stats", "budget", "settings"];
+    const tabs: Tab[] = ["home", "tx", "stats", "budget", "assets", "settings"];
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const el = e.target as HTMLElement | null;
@@ -757,11 +762,11 @@ export default function App() {
         e.preventDefault();
         setTab("tx");
         setTimeout(() => document.getElementById("tx-search")?.focus(), 80);
-      } else if (e.key === "ArrowLeft" && tab !== "settings") {
+      } else if (e.key === "ArrowLeft" && tab !== "settings" && tab !== "assets") {
         moveRangeRef.current(-1);
-      } else if (e.key === "ArrowRight" && tab !== "settings") {
+      } else if (e.key === "ArrowRight" && tab !== "settings" && tab !== "assets") {
         moveRangeRef.current(1);
-      } else if (/^Digit[1-5]$/.test(e.code)) {
+      } else if (/^Digit[1-6]$/.test(e.code)) {
         setTab(tabs[Number(e.code.slice(5)) - 1]);
       }
     };
@@ -793,7 +798,8 @@ export default function App() {
     { id: "go-tx", label: "내역으로 이동", hint: "2", keywords: "list 거래", run: () => setTab("tx") },
     { id: "go-stats", label: "통계로 이동", hint: "3", keywords: "stats 분석", run: () => setTab("stats") },
     { id: "go-plan", label: "계획으로 이동", hint: "4", keywords: "예산 목표 반복 할부", run: () => setTab("budget") },
-    { id: "go-settings", label: "설정으로 이동", hint: "5", keywords: "settings 카테고리 태그", run: () => setTab("settings") },
+    { id: "go-assets", label: "자산으로 이동", hint: "5", keywords: "순자산 계좌 잔액 대출", run: () => setTab("assets") },
+    { id: "go-settings", label: "설정으로 이동", hint: "6", keywords: "settings 카테고리 태그", run: () => setTab("settings") },
     { id: "add", label: "내역 추가", hint: "N", keywords: "입력 새 추가", run: () => setSheet({ tx: null }) },
     {
       id: "cleanup",
@@ -1009,7 +1015,7 @@ export default function App() {
                   </div>
                   <h1 className="hidden text-2xl font-extrabold tracking-tight lg:block">{TITLES[tab]}</h1>
                   <div className="flex items-center gap-1">
-                    {tab !== "settings" &&
+                    {tab !== "settings" && tab !== "assets" &&
                       (rangeUi && range ? (
                         <RangeBar
                           range={range}
@@ -1156,6 +1162,7 @@ export default function App() {
                       onChanged={load}
                     />
                   )}
+                  {tab === "assets" && <AssetsView />}
                   {tab === "settings" && (
                     <div className="grid items-start gap-4 xl:grid-cols-2">
                       <div className="space-y-4">
@@ -1200,7 +1207,7 @@ export default function App() {
 
             {/* 하단 탭바 (폰) */}
             <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-neutral-900/85">
-              <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+              <div className="mx-auto grid h-16 max-w-xl grid-cols-6">
                 {NAV.map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
