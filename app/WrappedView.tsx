@@ -370,7 +370,7 @@ export function WrappedView({ initialYear, catMap }: { initialYear: number; catM
           >
             <div className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-white/15 blur-2xl" />
             <div className="pointer-events-none absolute -bottom-16 -left-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-            <div key={`${year}-${cur}`} className="fade-in relative flex min-h-[22rem] flex-col justify-center">
+            <div key={`${year}-${cur}`} className="fade-in relative flex min-h-88 flex-col justify-center">
               {slides[cur]?.node}
             </div>
           </div>

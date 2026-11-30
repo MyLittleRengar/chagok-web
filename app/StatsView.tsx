@@ -11,6 +11,8 @@ import { useDetail } from "./detail";
 import { MoreStats } from "./MoreStats";
 import { AnalysisView } from "./AnalysisView";
 import { WrappedView } from "./WrappedView";
+import type { DateRange } from "./range";
+import { RangeStats } from "./RangeStats";
 
 type Row = { amount: number; type: "expense" | "income" | "transfer"; occurred_at: string };
 type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat>; budgets: Record<string, number>; };
@@ -301,14 +303,17 @@ function MonthlyStats({ ym, txs, stats, catMap, budgets }: Props) {
   );
 }
 
-export function StatsView(props: Props) {
+type ViewProps = Props & { range: DateRange | null; rangeTxs: Tx[]; rangeStats: Stats };
+
+export function StatsView(props: ViewProps) {
   const [mode, setMode] = useState<"month" | "year" | "analysis" | "wrapped">("month");
+  const inRange = !!props.range && props.range.mode !== "month";
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-4 rounded-2xl bg-white p-1 ring-1 ring-black/5 sm:max-w-md dark:bg-neutral-900 dark:ring-white/10">
         {(
           [
-            { id: "month", label: "월간" },
+            { id: "month", label: inRange ? "기간" : "월간" },
             { id: "year", label: "연간" },
             { id: "analysis", label: "분석" },
             { id: "wrapped", label: "결산" },
@@ -317,27 +322,43 @@ export function StatsView(props: Props) {
           <button
             key={o.id}
             onClick={() => setMode(o.id)}
-            className={`h-10 rounded-xl text-sm font-semibold transition ${mode === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
-              }`}
+            className={`h-10 rounded-xl text-sm font-semibold transition ${
+              mode === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
+            }`}
           >
             {o.label}
           </button>
         ))}
       </div>
+
       {mode === "month" ? (
-        <MonthlyStats {...props} />
-      ) : mode === "year" ? (
-        <AnnualView ym={props.ym} catMap={props.catMap} />
-      ) : mode === "analysis" ? (
-        <AnalysisView
-          ym={props.ym}
-          txs={props.txs}
-          stats={props.stats}
-          catMap={props.catMap}
-          budgets={props.budgets}
-        />
+        inRange && props.range ? (
+          <RangeStats range={props.range} txs={props.rangeTxs} stats={props.rangeStats} catMap={props.catMap} />
+        ) : (
+          <MonthlyStats {...props} />
+        )
       ) : (
-        <WrappedView initialYear={props.ym.y} catMap={props.catMap} />
+        <>
+          {inRange && (
+            <p className="rounded-2xl bg-neutral-100 px-4 py-3 text-sm text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+              연간·분석·결산은 월 단위로 보여줘요. 지금은 {props.ym.y}년 {props.ym.m + 1}월 기준이에요. 상단에서 기간을
+              &lsquo;월&rsquo;로 바꾸면 달을 옮길 수 있어요.
+            </p>
+          )}
+          {mode === "year" ? (
+            <AnnualView ym={props.ym} catMap={props.catMap} />
+          ) : mode === "analysis" ? (
+            <AnalysisView
+              ym={props.ym}
+              txs={props.txs}
+              stats={props.stats}
+              catMap={props.catMap}
+              budgets={props.budgets}
+            />
+          ) : (
+            <WrappedView initialYear={props.ym.y} catMap={props.catMap} />
+          )}
+        </>
       )}
     </div>
   );

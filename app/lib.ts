@@ -31,7 +31,7 @@ export type Cat = {
 };
 export type TxFilter = "all" | "expense" | "income" | "uncat" | "transfer";
 export type Tab = "home" | "tx" | "stats" | "budget" | "settings";
-export type DayStat = { idx: number; day: number; amount: number };
+export type DayStat = { idx: number; day: number; amount: number; date?: number };
 export type CatStat = { key: string; name: string; color: string; sum: number };
 export type Group = { key: string; label: string; spend: number; items: Tx[] };
 export type Stats = {
@@ -171,11 +171,10 @@ export function computeStats(
   const today = new Date();
   const days = periodDays(ym, startDay);
   const first = periodStart(ym, startDay);
-  const daily: DayStat[] = Array.from({ length: days }, (_, i) => ({
-    idx: i,
-    day: new Date(first.getFullYear(), first.getMonth(), first.getDate() + i).getDate(),
-    amount: 0,
-  }));
+  const daily: DayStat[] = Array.from({ length: days }, (_, i) => {
+    const dt = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    return { idx: i, day: dt.getDate(), amount: 0, date: dt.getTime() };
+  });
   const isCurrent = sameYM(ym, periodOf(today, startDay));
   const todayIdx = dayIndex(today, ym, startDay);
   const sums = new Map<string, number>();
@@ -267,7 +266,7 @@ export async function learnRule(
     .is("category_id", null)
     .is("deleted_at", null);
   if (e2) console.error("일괄 분류 오류:", e2);
-  
+
 }
 
 export type Alias = { id: string; keyword: string; alias: string };

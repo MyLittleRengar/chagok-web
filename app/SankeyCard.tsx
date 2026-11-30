@@ -110,7 +110,7 @@ export function SankeyCard({ txs, catMap }: { txs: Tx[]; catMap: Map<string, Cat
           <div className="mt-3 overflow-x-auto">
             <svg
               viewBox={`0 0 ${W} ${layout.H}`}
-              className="min-w-[700px] w-full text-neutral-700 dark:text-neutral-300"
+              className="min-w-175 w-full text-neutral-700 dark:text-neutral-300"
               role="img"
               aria-label="수입에서 지출로 흐르는 돈의 흐름"
             >

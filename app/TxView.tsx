@@ -29,6 +29,7 @@ type Props = {
   onBulkCategory: (ids: string[], categoryId: string | null) => Promise<void>;
   onBulkDelete: (ids: string[]) => Promise<void>;
   onBulkType: (ids: string[], type: "expense" | "transfer") => Promise<void>;
+  calendar?: boolean;
 };
 
 const numInput = (v: string) => (v ? Number(v).toLocaleString("ko-KR") : "");
@@ -45,6 +46,7 @@ export function TxView({
   onBulkCategory,
   onBulkDelete,
   onBulkType,
+  calendar = true,
 }: Props) {
   const s = useStartDay();
   const aliases = useAliases();
@@ -73,6 +75,9 @@ export function TxView({
   const [remote, setRemote] = useState<Tx[] | null>(null);
   const [remoteErr, setRemoteErr] = useState("");
   const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!calendar) setMode("list");
+  }, [calendar]);
 
   // 서버 검색 문법을 깨는 문자는 제거
   const kwSafe = q.trim().replace(/^#/, "").replace(/[,()%*\\"'{}]/g, " ").trim();
@@ -266,8 +271,8 @@ export function TxView({
             onClick={() => setShowAdv((v) => !v)}
             aria-label="필터와 정렬"
             className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1 transition ${showAdv || advCount > 0
-                ? "bg-indigo-600 text-white ring-indigo-600"
-                : "bg-white text-neutral-500 ring-black/5 dark:bg-neutral-900 dark:ring-white/10"
+              ? "bg-indigo-600 text-white ring-indigo-600"
+              : "bg-white text-neutral-500 ring-black/5 dark:bg-neutral-900 dark:ring-white/10"
               }`}
           >
             <SlidersHorizontal size={18} />
@@ -284,7 +289,7 @@ export function TxView({
               { id: "list", icon: List, label: "목록" },
               { id: "calendar", icon: Calendar, label: "달력" },
             ] as const
-          ).map(({ id, icon: Icon, label }) => (
+          ).filter((o) => calendar || o.id === "list").map(({ id, icon: Icon, label }) => (
             <button
               key={id}
               aria-label={label}
@@ -294,8 +299,8 @@ export function TxView({
                 exitSelect();
               }}
               className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${mode === id
-                  ? "bg-indigo-600 text-white"
-                  : "text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
+                ? "bg-indigo-600 text-white"
+                : "text-neutral-500 active:bg-neutral-100 dark:active:bg-neutral-800"
                 }`}
             >
               <Icon size={18} />

@@ -20,6 +20,7 @@ import { Cat, Stats, Tx, TxFilter, YM, emojiOf, short, won } from "./lib";
 import { dateOfIndex, useStartDay } from "./period";
 import { useDetail } from "./detail";
 import type { HomeCardId, HomeLayout } from "./homecards";
+import type { DateRange } from "./range";
 
 type Props = {
   ym: YM;
@@ -34,6 +35,7 @@ type Props = {
   goBudget: () => void;
   insight?: ReactNode;
   layout: HomeLayout;
+  range?: DateRange | null;
 };
 
 export function HomeView({
@@ -49,9 +51,11 @@ export function HomeView({
   goBudget,
   insight,
   layout,
+  range,
 }: Props) {
   const s = useStartDay();
   const openDetail = useDetail();
+  const isMonth = !range || range.mode === "month";
   const { expense, income, daily, byCategory, isCurrent, todayDay, daysInMonth, uncatCount } = stats;
   const totalBudget = budgets["total"] ?? 0;
   const pct = totalBudget > 0 ? Math.round((expense / totalBudget) * 100) : 0;
@@ -111,11 +115,11 @@ export function HomeView({
         ) : null;
 
       case "note":
-        return (
+        return isMonth ? (
           <div key={id} className="lg:col-span-2">
             <NoteCard ym={ym} />
           </div>
-        );
+        ) : null;
 
       case "mini":
         return (
@@ -216,11 +220,10 @@ export function HomeView({
                         names={{ amount: "지출" }}
                         zeroText="지출 없음"
                         title={(_l, row) =>
-                          dateOfIndex(ym, s, Number(row?.idx ?? 0)).toLocaleDateString("ko-KR", {
-                            month: "long",
-                            day: "numeric",
-                            weekday: "short",
-                          })
+                          (row?.date
+                            ? new Date(Number(row.date))
+                            : dateOfIndex(ym, s, Number(row?.idx ?? 0))
+                          ).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })
                         }
                       />
                     }
@@ -258,7 +261,9 @@ export function HomeView({
         >
           <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
           <div className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
-          <p className="relative text-sm text-white/80">{ym.m + 1}월 총 지출</p>
+          <p className="relative text-sm text-white/80">
+            {isMonth ? `${ym.m + 1}월` : range!.label} 총 지출
+          </p>
           <p className="relative mt-1 text-4xl font-extrabold tracking-tight tabular-nums">
             {won(expense)}
           </p>

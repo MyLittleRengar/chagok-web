@@ -87,7 +87,12 @@ import { CleanupView } from "./CleanupView";
 import { Command, CommandPalette } from "./CommandPalette";
 import { TagManager } from "./TagManager";
 import { AccentSection } from "./AccentSection";
+import { Custom, DateRange, RangeMode, buildRange, computeRangeStats, shiftAnchor, shiftCustom } from "./range";
+import { RangeBar, RangeSel, RangeSheet } from "./RangeBar";
+import { SessionsSection } from "./SessionsSection";
+import { ActivitySection } from "./ActivitySection";
 
+const NO_TXS: Tx[] = [];
 const APP_NAME = "차곡";
 const TAGLINE = "차곡차곡 쌓이는 가계부";
 
@@ -161,6 +166,13 @@ export default function App() {
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(defaultLayout);
   const [helpOpen, setHelpOpen] = useState(false);
   const [mfa, setMfa] = useState<"checking" | "ok" | "need">("checking");
+  const [rangeMode, setRangeMode] = useState<RangeMode>("month");
+  const [anchorMs, setAnchorMs] = useState<number | null>(null);
+  const [custom, setCustom] = useState<Custom | null>(null);
+  const [rangeLoaded, setRangeLoaded] = useState<{ key: string; rows: Tx[] } | null>(null);
+  const [rangeSheet, setRangeSheet] = useState(false);
+  const rangeReq = useRef(0);
+  const rangeReload = useRef<() => void>(() => { });
   const [txPane, setTxPane] = useState<"list" | "cleanup">("list");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sbCollapsed, setSbCollapsed] = useState(false);
@@ -210,6 +222,7 @@ export default function App() {
     setYm(currentYM(s));
     setIdleMin(getIdleMinutes());
     setHomeLayout(loadLayout());
+    setAnchorMs(Date.now());
     setSbCollapsed(getSidebarCollapsed());
     const m = getMaskPref();
     setMask(m);
@@ -373,6 +386,7 @@ export default function App() {
   // 선택한 기간의 거래 조회 (인터넷이 끊기면 이 기기에 저장된 마지막 내용을 보여줌)
   const load = useCallback(async () => {
     if (!ym || !uid) return;
+    rangeReload.current();
     const id = ++reqId.current;
     const start = periodStart(ym, startDay);
     const end = periodEnd(ym, startDay);
@@ -584,6 +598,53 @@ export default function App() {
     () => (ym ? computeStats(txs, ym, catMap, startDay) : EMPTY_STATS),
     [txs, ym, catMap, startDay]
   );
+
+  // 선택한 기간 (월·주·분기·직접 지정)
+  const range = useMemo<DateRange | null>(
+    () => (ym && anchorMs !== null ? buildRange(rangeMode, ym, startDay, anchorMs, custom) : null),
+    [ym, anchorMs, rangeMode, startDay, custom]
+  );
+  const rangeKey = range ? `${range.mode}-${range.start.getTime()}-${range.end.getTime()}` : "";
+
+  const loadRange = useCallback(async () => {
+    if (!uid || !range || range.mode === "month") return;
+    const id = ++rangeReq.current;
+    const key = rangeKey;
+    const res = await fetchAll<Tx>((f, t) =>
+      supabase
+        .from("transactions")
+        .select(TX_COLUMNS)
+        .is("deleted_at", null)
+        .gte("occurred_at", range.start.toISOString())
+        .lt("occurred_at", range.end.toISOString())
+        .order("occurred_at", { ascending: false })
+        .order("id")
+        .range(f, t)
+    );
+    if (id !== rangeReq.current) return;
+    if (res.error) {
+      console.error("기간 조회 오류:", res.error);
+      return;
+    }
+    setRangeLoaded({ key, rows: res.data });
+  }, [uid, range, rangeKey]);
+
+  useEffect(() => {
+    rangeReload.current = loadRange;
+  }, [loadRange]);
+
+  useEffect(() => {
+    loadRange();
+  }, [loadRange]);
+
+  // 홈·내역·통계가 보여줄 내역과 통계 (월이면 기존 값 그대로)
+  const viewTxs =
+    rangeMode === "month" ? txs : rangeLoaded && rangeLoaded.key === rangeKey ? rangeLoaded.rows : NO_TXS;
+  const viewStats = useMemo(
+    () => (range && range.mode !== "month" ? computeRangeStats(viewTxs, range, catMap) : stats),
+    [range, viewTxs, catMap, stats]
+  );
+
   // 이월이 켜져 있으면 바로 지난 기간의 지출을 가져옴
   useEffect(() => {
     if (!uid || !ym || !carryOn) return;
@@ -639,6 +700,34 @@ export default function App() {
 
   const moveMonth = (delta: number) => setYm((prev) => (prev ? shiftYM(prev, delta) : prev));
 
+  // 홈·내역·통계에서는 선택한 기간 단위로, 그 외 탭에서는 월 단위로 이동
+  const rangeUi = tab === "home" || tab === "tx" || tab === "stats";
+
+  const moveRange = (delta: number) => {
+    const viaRange = rangeUi && rangeMode !== "month";
+    if (!viaRange) {
+      if (delta > 0 && stats.isCurrent) return;
+      moveMonth(delta);
+      return;
+    }
+    if (delta > 0 && range && range.end.getTime() > Date.now()) return;
+    if (rangeMode === "custom") setCustom((c) => (c ? shiftCustom(c, delta) : c));
+    else setAnchorMs((a) => (a === null ? a : shiftAnchor(rangeMode, a, delta)));
+  };
+
+  const moveRangeRef = useRef(moveRange);
+  useEffect(() => {
+    moveRangeRef.current = moveRange;
+  });
+
+  const applyRange = (sel: RangeSel) => {
+    setRangeMode(sel.mode);
+    if (sel.mode === "month") setYm(currentYM(startDay));
+    else if (sel.mode === "custom") {
+      if (sel.custom) setCustom(sel.custom);
+    } else setAnchorMs(Date.now());
+  };
+
   const goTx = (f: TxFilter) => {
     setTxFilter(f);
     setTab("tx");
@@ -669,9 +758,9 @@ export default function App() {
         setTab("tx");
         setTimeout(() => document.getElementById("tx-search")?.focus(), 80);
       } else if (e.key === "ArrowLeft" && tab !== "settings") {
-        setYm((prev) => (prev ? shiftYM(prev, -1) : prev));
-      } else if (e.key === "ArrowRight" && tab !== "settings" && !stats.isCurrent) {
-        setYm((prev) => (prev ? shiftYM(prev, 1) : prev));
+        moveRangeRef.current(-1);
+      } else if (e.key === "ArrowRight" && tab !== "settings") {
+        moveRangeRef.current(1);
       } else if (/^Digit[1-5]$/.test(e.code)) {
         setTab(tabs[Number(e.code.slice(5)) - 1]);
       }
@@ -715,8 +804,11 @@ export default function App() {
         setTxPane("cleanup");
       },
     },
-    { id: "prev", label: "이전 달로", hint: "←", run: () => moveMonth(-1) },
-    { id: "next", label: "다음 달로", hint: "→", run: () => moveMonth(1) },
+    { id: "prev", label: "이전 기간으로", hint: "←", run: () => moveRange(-1) },
+    { id: "next", label: "다음 기간으로", hint: "→", run: () => moveRange(1) },
+    { id: "range-month", label: "월 단위로 보기", keywords: "월간", run: () => applyRange({ mode: "month" }) },
+    { id: "range-week", label: "주 단위로 보기", keywords: "주간 week", run: () => applyRange({ mode: "week" }) },
+    { id: "range-quarter", label: "분기 단위로 보기", keywords: "분기 quarter", run: () => applyRange({ mode: "quarter" }) },
     { id: "mask", label: maskOn ? "금액 보이기" : "금액 가리기", keywords: "숨기기 가리기", run: toggleMask },
     { id: "theme-light", label: "라이트 테마로", keywords: "밝게", run: () => setThemePref("light") },
     { id: "theme-dark", label: "다크 테마로", keywords: "어둡게", run: () => setThemePref("dark") },
@@ -917,14 +1009,22 @@ export default function App() {
                   </div>
                   <h1 className="hidden text-2xl font-extrabold tracking-tight lg:block">{TITLES[tab]}</h1>
                   <div className="flex items-center gap-1">
-                    {tab !== "settings" && (
-                      <MonthSwitch
-                        ym={ym}
-                        sub={rangeText(ym, startDay)}
-                        isCurrent={stats.isCurrent}
-                        onMove={moveMonth}
-                      />
-                    )}
+                    {tab !== "settings" &&
+                      (rangeUi && range ? (
+                        <RangeBar
+                          range={range}
+                          canNext={range.end.getTime() <= Date.now()}
+                          onMove={moveRange}
+                          onOpen={() => setRangeSheet(true)}
+                        />
+                      ) : (
+                        <MonthSwitch
+                          ym={ym}
+                          sub={rangeText(ym, startDay)}
+                          isCurrent={stats.isCurrent}
+                          onMove={moveMonth}
+                        />
+                      ))}
                     <button
                       onClick={() => setPaletteOpen(true)}
                       aria-label="빠른 실행"
@@ -955,8 +1055,8 @@ export default function App() {
                   {tab === "home" && (
                     <HomeView
                       ym={ym}
-                      stats={stats}
-                      txs={txs}
+                      stats={viewStats}
+                      txs={viewTxs}
                       cats={cats}
                       catMap={catMap}
                       budgets={effBudgets}
@@ -965,8 +1065,9 @@ export default function App() {
                       goTx={goTx}
                       goBudget={() => setTab("budget")}
                       layout={homeLayout}
+                      range={range}
                       insight={
-                        offline ? null : (
+                        offline || rangeMode !== "month" ? null : (
                           <InsightCard ym={ym} stats={stats} budgets={effBudgets} catMap={catMap} />
                         )
                       }
@@ -993,9 +1094,10 @@ export default function App() {
                       </div>
                       {txPane === "list" ? (
                         <TxView
-                          key={`${startDay}-${ym.y}-${ym.m}`}
+                          key={`${startDay}-${ym.y}-${ym.m}-${rangeKey}`}
+                          txs={viewTxs}
+                          calendar={rangeMode === "month"}
                           ym={ym}
-                          txs={txs}
                           cats={cats}
                           catMap={catMap}
                           filter={txFilter}
@@ -1025,7 +1127,16 @@ export default function App() {
                         <p className="mt-3 text-sm">통계는 온라인에서만 볼 수 있어요</p>
                       </div>
                     ) : (
-                      <StatsView ym={ym} txs={txs} stats={stats} catMap={catMap} budgets={effBudgets} />
+                      <StatsView
+                        ym={ym}
+                        txs={txs}
+                        stats={stats}
+                        catMap={catMap}
+                        budgets={effBudgets}
+                        range={range}
+                        rangeTxs={viewTxs}
+                        rangeStats={viewStats}
+                      />
                     ))}
                   {tab === "budget" && (
                     <PlanView
@@ -1057,6 +1168,8 @@ export default function App() {
                         <TagManager onChanged={load} />
                         <PasswordSection email={userEmail} />
                         <MfaSection />
+                        <SessionsSection />
+                        <ActivitySection />
                         <TrashSection catMap={catMap} onRestored={load} />
                         <AccountSection onDeleted={signOut} />
                       </div>
@@ -1133,6 +1246,9 @@ export default function App() {
                 onClose={() => setPaletteOpen(false)}
                 onOpenTx={(t) => setSheet({ tx: t })}
               />
+            )}
+            {rangeSheet && range && (
+              <RangeSheet range={range} onClose={() => setRangeSheet(false)} onApply={applyRange} />
             )}
             <Toast toast={toast} onClose={closeToast} />
           </div>
