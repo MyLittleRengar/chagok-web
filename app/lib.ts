@@ -30,7 +30,7 @@ export type Cat = {
   sort_order?: number;
 };
 export type TxFilter = "all" | "expense" | "income" | "uncat" | "transfer";
-export type Tab = "home" | "tx" | "stats" | "budget" | "settings";
+export type Tab = "home" | "tx" | "stats" | "budget" | "assets" | "settings";
 export type DayStat = { idx: number; day: number; amount: number; date?: number };
 export type CatStat = { key: string; name: string; color: string; sum: number };
 export type Group = { key: string; label: string; spend: number; items: Tx[] };
