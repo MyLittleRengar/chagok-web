@@ -804,7 +804,7 @@ export default function App() {
           >
             {/* 사이드바 (PC) */}
             <aside
-              className={`fixed inset-y-0 left-0 hidden flex-col border-r border-black/5 bg-white/70 backdrop-blur-xl transition-[width] lg:flex lg:w-[var(--sbw)] dark:border-white/10 dark:bg-neutral-900/60 ${sbCollapsed ? "p-3" : "p-5"
+              className={`fixed inset-y-0 left-0 hidden flex-col border-r border-black/5 bg-white/70 backdrop-blur-xl transition-[width] lg:flex lg:w-(--sbw) dark:border-white/10 dark:bg-neutral-900/60 ${sbCollapsed ? "p-3" : "p-5"
                 }`}
             >
               <div className={`mb-6 flex items-center ${sbCollapsed ? "justify-center" : "gap-3 px-2"}`}>
@@ -907,7 +907,7 @@ export default function App() {
               </button>
             </aside>
 
-            <div className="transition-[padding] lg:pl-[var(--sbw)]">
+            <div className="transition-[padding] lg:pl-(--sbw)">
               {/* 상단 바 */}
               <header className="sticky top-0 z-10 bg-[#f6f7fb]/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:bg-neutral-950/80">
                 <div className={`mx-auto flex ${WIDTH[tab]} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}>

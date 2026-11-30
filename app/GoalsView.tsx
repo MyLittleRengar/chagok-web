@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge, ProgressBar, Sheet, card, gradient, inputCls, primaryBtn } from "./ui";
 import { supabase, won } from "./lib";
+import { GoalSimulator } from "./GoalSimulator";
 
 type Goal = {
   id: string;
@@ -84,11 +85,10 @@ function GoalForm({
             <button
               key={e}
               onClick={() => setEmoji(e)}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl ${
-                emoji === e
-                  ? "bg-indigo-100 ring-2 ring-indigo-500 dark:bg-indigo-500/20"
-                  : "bg-neutral-100 dark:bg-neutral-800"
-              }`}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl ${emoji === e
+                ? "bg-indigo-100 ring-2 ring-indigo-500 dark:bg-indigo-500/20"
+                : "bg-neutral-100 dark:bg-neutral-800"
+                }`}
             >
               {e}
             </button>
@@ -221,6 +221,7 @@ export function GoalsView() {
   const [error, setError] = useState("");
   const [form, setForm] = useState<{ goal: Goal | null } | null>(null);
   const [deposit, setDeposit] = useState<Goal | null>(null);
+  const [sim, setSim] = useState<Goal | null>(null);
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase
@@ -285,10 +286,10 @@ export function GoalsView() {
                   <p className="mt-0.5 text-xs text-neutral-500">
                     {g.deadline
                       ? `${new Date(`${g.deadline}T00:00:00`).toLocaleDateString("ko-KR", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}까지`
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}까지`
                       : "기한 없음"}
                   </p>
                 </div>
@@ -318,23 +319,30 @@ export function GoalsView() {
               </div>
               {need && (
                 <p
-                  className={`mt-2 rounded-xl px-3 py-2 text-sm ${
-                    need.late
-                      ? "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
-                      : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
-                  }`}
+                  className={`mt-2 rounded-xl px-3 py-2 text-sm ${need.late
+                    ? "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                    : "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+                    }`}
                 >
                   {need.late
                     ? "기한이 지났어요. 기한을 조정해 보세요."
                     : `기한까지 매달 ${won(need.per)}씩 모으면 달성해요`}
                 </p>
               )}
-              <button
-                onClick={() => setDeposit(g)}
-                className="mt-4 h-11 w-full rounded-2xl bg-neutral-100 font-semibold active:bg-neutral-200 dark:bg-neutral-800"
-              >
-                입금 · 출금
-              </button>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setDeposit(g)}
+                  className="h-11 rounded-2xl bg-neutral-100 font-semibold active:bg-neutral-200 dark:bg-neutral-800"
+                >
+                  입금 · 출금
+                </button>
+                <button
+                  onClick={() => setSim(g)}
+                  className="h-11 rounded-2xl bg-indigo-50 font-semibold text-indigo-700 active:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
+                >
+                  시뮬레이터
+                </button>
+              </div>
             </section>
           );
         })
@@ -356,6 +364,7 @@ export function GoalsView() {
           onSaved={load}
         />
       )}
+      {sim && <GoalSimulator key={sim.id} goal={sim} onClose={() => setSim(null)} />}
     </div>
   );
 }

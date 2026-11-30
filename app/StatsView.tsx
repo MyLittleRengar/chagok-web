@@ -10,6 +10,7 @@ import { ChartTip } from "./ChartTip";
 import { useDetail } from "./detail";
 import { MoreStats } from "./MoreStats";
 import { AnalysisView } from "./AnalysisView";
+import { WrappedView } from "./WrappedView";
 
 type Row = { amount: number; type: "expense" | "income" | "transfer"; occurred_at: string };
 type Props = { ym: YM; txs: Tx[]; stats: Stats; catMap: Map<string, Cat>; budgets: Record<string, number>; };
@@ -301,23 +302,23 @@ function MonthlyStats({ ym, txs, stats, catMap, budgets }: Props) {
 }
 
 export function StatsView(props: Props) {
-  const [mode, setMode] = useState<"month" | "year" | "analysis">("month");
+  const [mode, setMode] = useState<"month" | "year" | "analysis" | "wrapped">("month");
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 rounded-2xl bg-white p-1 ring-1 ring-black/5 sm:max-w-sm dark:bg-neutral-900 dark:ring-white/10">
+      <div className="grid grid-cols-4 rounded-2xl bg-white p-1 ring-1 ring-black/5 sm:max-w-md dark:bg-neutral-900 dark:ring-white/10">
         {(
           [
             { id: "month", label: "월간" },
             { id: "year", label: "연간" },
             { id: "analysis", label: "분석" },
+            { id: "wrapped", label: "결산" },
           ] as const
         ).map((o) => (
           <button
             key={o.id}
             onClick={() => setMode(o.id)}
-            className={`h-10 rounded-xl text-sm font-semibold transition ${
-              mode === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
-            }`}
+            className={`h-10 rounded-xl text-sm font-semibold transition ${mode === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
+              }`}
           >
             {o.label}
           </button>
@@ -327,7 +328,7 @@ export function StatsView(props: Props) {
         <MonthlyStats {...props} />
       ) : mode === "year" ? (
         <AnnualView ym={props.ym} catMap={props.catMap} />
-      ) : (
+      ) : mode === "analysis" ? (
         <AnalysisView
           ym={props.ym}
           txs={props.txs}
@@ -335,6 +336,8 @@ export function StatsView(props: Props) {
           catMap={props.catMap}
           budgets={props.budgets}
         />
+      ) : (
+        <WrappedView initialYear={props.ym.y} catMap={props.catMap} />
       )}
     </div>
   );

@@ -103,7 +103,7 @@ export function TreemapCard({ stats }: { stats: Stats }) {
                 disabled={!it.link}
                 onClick={() => it.link && openDetail({ kind: "category", id: it.key })}
                 title={`${it.name} ${won(it.sum)}`}
-                className="absolute p-[2px] text-left"
+                className="absolute p-0.5 text-left"
                 style={{
                   left: `${(r.x / W) * 100}%`,
                   top: `${(r.y / H) * 100}%`,

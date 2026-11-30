@@ -115,7 +115,7 @@ export function PivotTable({ ym, catMap }: { ym: YM; catMap: Map<string, Cat> })
         <p className="py-12 text-center text-sm text-neutral-500">이 기간에 지출이 없어요</p>
       ) : (
         <div className="mt-3 overflow-x-auto rounded-2xl ring-1 ring-black/5 dark:ring-white/10">
-          <table className="w-full min-w-[900px] border-collapse text-sm tabular-nums">
+          <table className="w-full min-w-225 border-collapse text-sm tabular-nums">
             <thead>
               <tr className="bg-neutral-50 text-xs text-neutral-500 dark:bg-neutral-800/60">
                 <th className="sticky left-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium dark:bg-neutral-800">

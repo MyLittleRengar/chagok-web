@@ -1,19 +1,23 @@
 "use client";
 import { useState } from "react";
 import { Chip } from "./ui";
+import { AnnualBudgetView } from "./AnnualBudgetView";
 import { BudgetView } from "./BudgetView";
 import { CashflowView } from "./CashflowView";
 import { GoalsView } from "./GoalsView";
 import { InstallmentsView } from "./InstallmentsView";
 import { RecurringView } from "./RecurringView";
+import { SubscriptionsView } from "./SubscriptionsView";
 import type { BudgetCalc } from "./budget";
 import { Cat, Stats, Tx, YM } from "./lib";
 
 const SUBS = [
   { id: "budget", label: "예산" },
+  { id: "annual", label: "연간 예산" },
   { id: "cashflow", label: "예정표" },
   { id: "goals", label: "저축 목표" },
   { id: "recurring", label: "반복·구독" },
+  { id: "subs", label: "구독 관리" },
   { id: "inst", label: "할부·대출" },
 ] as const;
 
@@ -67,6 +71,7 @@ export function PlanView({
           onSaved={onBudgetSaved}
         />
       )}
+      {sub === "annual" && <AnnualBudgetView cats={expCats} />}
       {sub === "cashflow" && (
         <CashflowView ym={ym} stats={stats} txs={txs} totalBudget={calc.eff["total"] ?? 0} />
       )}
@@ -74,6 +79,7 @@ export function PlanView({
       {sub === "recurring" && (
         <RecurringView cats={cats} catMap={catMap} ym={ym} txs={txs} onChanged={onChanged} />
       )}
+      {sub === "subs" && <SubscriptionsView catMap={catMap} />}
       {sub === "inst" && <InstallmentsView cats={expCats} onChanged={onChanged} />}
     </div>
   );
