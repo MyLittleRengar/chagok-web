@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ProgressBar, Sheet } from "./ui";
 import { ChartTip } from "./ChartTip";
 import { Alias, Cat, TX_COLUMNS, Tx, applyAlias, emojiOf, fetchAll, supabase, won } from "./lib";
@@ -102,6 +102,13 @@ export function DetailSheet({
       byName.set(nm, (byName.get(nm) ?? 0) + r.amount);
     }
     const top = [...byName.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const series = [...rows]
+      .sort((a, b) => (a.occurred_at < b.occurred_at ? -1 : 1))
+      .slice(-24)
+      .map((r, i) => {
+        const dt = new Date(r.occurred_at);
+        return { i, label: `${dt.getMonth() + 1}/${dt.getDate()}`, amount: Number(r.amount) };
+      });
     return {
       incomeMode,
       rows,
@@ -111,6 +118,7 @@ export function DetailSheet({
       avgPerTx: rows.length ? Math.round(total / rows.length) : 0,
       thisMonth: months[11].amount,
       top,
+      series,
     };
   }, [ready, loaded, aliases, s, cat?.kind, target.kind]);
 
@@ -162,6 +170,41 @@ export function DetailSheet({
             </div>
           </div>
 
+          {target.kind === "merchant" && d.series.length >= 3 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold">건당 금액 추이</p>
+              <div className="h-36">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={d.series}>
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: "#9ca3af", fontSize: 10 }}
+                      tickLine={false}
+                      axisLine={false}
+                      interval={Math.max(0, Math.floor(d.series.length / 5) - 1)}
+                    />
+                    <YAxis hide domain={["auto", "auto"]} />
+                    <Tooltip content={<ChartTip names={{ amount: "결제 금액" }} title={(l) => String(l ?? "")} />} />
+                    <Line type="monotone" dataKey="amount" stroke="#6366f1" strokeWidth={2.5} dot={{ r: 3 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              {(() => {
+                const a = d.series[0].amount;
+                const b = d.series[d.series.length - 1].amount;
+                const diff = b - a;
+                return (
+                  <p
+                    className={`mt-1 text-sm ${diff > 0 ? "text-amber-600 dark:text-amber-400" : "text-neutral-500"
+                      }`}
+                  >
+                    처음 {won(a)} → 최근 {won(b)}
+                    {diff !== 0 && a > 0 && ` (${diff > 0 ? "+" : ""}${Math.round((diff / a) * 100)}%)`}
+                  </p>
+                );
+              })()}
+            </div>
+          )}
           {target.kind === "category" && d.top.length > 0 && (
             <div>
               <p className="mb-2 text-sm font-semibold">가맹점 순위</p>

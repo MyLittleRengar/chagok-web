@@ -8,6 +8,7 @@ import { fetchAll, supabase, won } from "./lib";
 import { toDateStr } from "./range";
 import { Account, KINDS, Snap, kindInfo, netAt } from "./assets";
 import { AccountForm, BulkUpdate } from "./AccountSheets";
+import { EmergencyCard } from "./EmergencyCard";
 
 type Data = { accounts: Account[]; snaps: Snap[]; error: boolean };
 
@@ -159,6 +160,7 @@ export function AssetsView() {
               <span className="rounded-full bg-white/20 px-3 py-1.5">부채 {won(calc.dSum)}</span>
             </div>
           </section>
+          <EmergencyCard version={tick} />
 
           <section className={card}>
             <h2 className="font-bold">순자산 추이</h2>

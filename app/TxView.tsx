@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, List, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Chip, card, inputCls } from "./ui";
 import { TxRow } from "./TxRow";
@@ -8,6 +8,7 @@ import { Cat, TX_COLUMNS, Tx, TxFilter, YM, groupTxs, supabase, won } from "./li
 import { dateOfIndex, dayIndex, useStartDay } from "./period";
 import { applyAlias } from "./lib";
 import { useAliases } from "./alias";
+import { SavedSearches, SearchState } from "./SavedSearches";
 
 type Sort = "date" | "amountDesc" | "amountAsc" | "merchant";
 const SORTS: { id: Sort; label: string }[] = [
@@ -55,7 +56,12 @@ export function TxView({
   const expenseCats = useMemo(() => cats.filter((c) => c.kind !== "income"), [cats]);
 
   // 필터를 바꾸면 선택해 둔 카테고리 조건을 초기화
+  const skipCatReset = useRef(false);
   useEffect(() => {
+    if (skipCatReset.current) {
+      skipCatReset.current = false;
+      return;
+    }
     setCatFilter("");
   }, [filter]);
   const [mode, setMode] = useState<"list" | "calendar">("list");
@@ -191,6 +197,20 @@ export function TxView({
   };
   const allSelected = list.length > 0 && list.every((t) => selected.has(t.id));
 
+  const applySaved = (s: SearchState) => {
+    skipCatReset.current = s.filter !== filter;
+    setQ(s.q);
+    setFilter(s.filter as TxFilter);
+    setCatFilter(s.cat);
+    setTagFilter(s.tag);
+    setFrom(s.from);
+    setTo(s.to);
+    setMinAmt(s.min);
+    setMaxAmt(s.max);
+    setSort(s.sort as Sort);
+    setScope(s.scope);
+  };
+
   const doCategory = async (v: string) => {
     if (!v) return;
     // 카테고리는 지출에만 의미가 있어서 지출 건만 바꿈
@@ -311,6 +331,10 @@ export function TxView({
 
       {mode === "list" ? (
         <>
+          <SavedSearches
+            current={{ q, filter, cat: catFilter, tag: tagFilter, from, to, min: minAmt, max: maxAmt, sort, scope }}
+            onApply={applySaved}
+          />
           {showAdv && (
             <section className={`${card} space-y-4`}>
               <div className="grid grid-cols-2 gap-3">

@@ -46,6 +46,7 @@ import {
   periodStart,
   rangeText,
   shiftYM,
+  periodOf
 } from "./period";
 import { clearCache, isNetworkError, readCache, saveCache } from "./cache";
 import {
@@ -78,7 +79,7 @@ import { AliasContext } from "./alias";
 import { AliasSection } from "./AliasSection";
 import { DetailContext, DetailTarget } from "./detail";
 import { DetailSheet } from "./DetailSheet";
-import { Override, SpentSnap, computeBudgets } from "./budget";
+import { Override, SpentSnap, computeBudgets, periodKey } from "./budget";
 import { HomeCardsSection } from "./HomeCardsSection";
 import { ShortcutsCard, ShortcutsSheet } from "./ShortcutsSheet";
 import { HomeLayout, defaultLayout, loadLayout, saveLayout } from "./homecards";
@@ -96,6 +97,8 @@ import { AssetsView } from "./AssetsView";
 import { installErrorCapture } from "./errors";
 import { BackupSection } from "./BackupSection";
 import { ErrorSection } from "./ErrorSection";
+import { ClosedBar } from "./ClosedBar";
+import { RulePack } from "./RulePack";
 
 const NO_TXS: Tx[] = [];
 const APP_NAME = "차곡";
@@ -174,6 +177,7 @@ export default function App() {
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(defaultLayout);
   const [helpOpen, setHelpOpen] = useState(false);
   const [mfa, setMfa] = useState<"checking" | "ok" | "need">("checking");
+  const [closed, setClosed] = useState<Set<string>>(new Set());
   const [rangeMode, setRangeMode] = useState<RangeMode>("month");
   const [anchorMs, setAnchorMs] = useState<number | null>(null);
   const [custom, setCustom] = useState<Custom | null>(null);
@@ -212,6 +216,31 @@ export default function App() {
     toastSeq.current += 1;
     setToast({ id: toastSeq.current, msg, undo });
   }, []);
+
+  // 마감한 기간의 내역을 바꾸려 하면 한 번 더 확인
+  const checkClosed = (dates: string[]) => {
+    if (closed.size === 0) return true;
+    const hit = dates.some((d) => closed.has(periodKey(periodOf(new Date(d), startDayRef.current))));
+    return !hit || window.confirm("마감한 기간의 내역이에요. 그래도 변경할까요?");
+  };
+
+  const datesOf = async (ids: string[]): Promise<string[]> => {
+    if (closed.size === 0) return [];
+    const { data } = await supabase.from("transactions").select("occurred_at").in("id", ids);
+    return (data ?? []).map((r) => r.occurred_at as string);
+  };
+
+  const toggleClosed = async (): Promise<string | null> => {
+    if (!ym) return null;
+    const key = periodKey(ym);
+    const res = closed.has(key)
+      ? await supabase.from("closed_periods").delete().eq("period", key)
+      : await supabase.from("closed_periods").insert({ period: key });
+    if (res.error) return res.error.message;
+    await loadClosed();
+    return null;
+  };
+
   const closeToast = useCallback(() => setToast(null), []);
 
   // 로그아웃: 이 기기에 저장된 오프라인용 데이터도 함께 지움
@@ -392,6 +421,16 @@ export default function App() {
     loadOvr();
   }, [loadOvr]);
 
+  const loadClosed = useCallback(async () => {
+    if (!uid) return;
+    const { data, error } = await supabase.from("closed_periods").select("period");
+    if (!error) setClosed(new Set((data ?? []).map((r) => String(r.period))));
+  }, [uid]);
+
+  useEffect(() => {
+    loadClosed();
+  }, [loadClosed]);
+
   // 선택한 기간의 거래 조회 (인터넷이 끊기면 이 기기에 저장된 마지막 내용을 보여줌)
   const load = useCallback(async () => {
     if (!ym || !uid) return;
@@ -544,6 +583,7 @@ export default function App() {
   };
 
   const deleteTx = async (ids: string[]) => {
+    if (!checkClosed(await datesOf(ids))) return;
     const { error } = await supabase
       .from("transactions")
       .update({ deleted_at: new Date().toISOString() })
@@ -560,6 +600,7 @@ export default function App() {
   };
 
   const bulkCategory = async (ids: string[], categoryId: string | null) => {
+    if (!checkClosed(await datesOf(ids))) return;
     const { error } = await supabase
       .from("transactions")
       .update({ category_id: categoryId })
@@ -573,6 +614,7 @@ export default function App() {
   };
 
   const bulkType = async (ids: string[], type: "expense" | "transfer") => {
+    if (!checkClosed(await datesOf(ids))) return;
     const patch = type === "transfer" ? { type, category_id: null } : { type };
     const { error } = await supabase.from("transactions").update(patch).in("id", ids);
     if (error) {
@@ -587,6 +629,7 @@ export default function App() {
 
   // 목록에서 카테고리 바로 변경 + 규칙 학습
   const changeCategory = async (t: Tx, value: string) => {
+    if (!checkClosed([t.occurred_at])) return;
     const categoryId = value === "" ? null : value;
     setTxs((prev) => prev.map((x) => (x.id === t.id ? { ...x, category_id: categoryId } : x)));
     const { error } = await supabase
@@ -1061,6 +1104,13 @@ export default function App() {
                   </div>
                 )}
 
+                {(tab === "home" || tab === "tx") && rangeMode === "month" && (
+                  <ClosedBar
+                    closed={closed.has(periodKey(ym))}
+                    canClose={periodEnd(ym, startDay).getTime() <= Date.now()}
+                    onToggle={toggleClosed}
+                  />
+                )}
                 <div key={tab}>
                   {tab === "home" && (
                     <HomeView
@@ -1176,6 +1226,13 @@ export default function App() {
                         <ShortcutsCard />
                         <PeriodSection startDay={startDay} onChange={changeStartDay} />
                         <AliasSection aliases={aliases} onChanged={loadAliases} />
+                        <RulePack
+                          cats={cats}
+                          onDone={() => {
+                            loadCats();
+                            load();
+                          }}
+                        />
                         <TagManager onChanged={load} />
                         <PasswordSection email={userEmail} />
                         <MfaSection />
@@ -1240,6 +1297,7 @@ export default function App() {
                 onClose={() => setSheet(null)}
                 onSaved={load}
                 onDelete={(t) => deleteTx([t.id])}
+                confirmClosed={checkClosed}
               />
             )}
             {detail && (

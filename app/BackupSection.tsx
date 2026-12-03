@@ -21,6 +21,8 @@ const TABLES: { name: string; order: string; conflict: string; label: string }[]
   { name: "period_notes", order: "id", conflict: "user_id,period", label: "월간 회고" },
   { name: "user_settings", order: "user_id", conflict: "user_id", label: "설정" },
   { name: "account_snapshots", order: "id", conflict: "id", label: "자산 기록" },
+  { name: "saved_searches", order: "id", conflict: "id", label: "저장된 검색" },
+  { name: "closed_periods", order: "id", conflict: "user_id,period", label: "마감한 기간" },
 ];
 
 type Msg = { ok: boolean; text: string } | null;

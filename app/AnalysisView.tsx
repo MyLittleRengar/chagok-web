@@ -5,6 +5,7 @@ import { PivotTable } from "./PivotTable";
 import { TreemapCard } from "./TreemapCard";
 import { YearHeatmap } from "./YearHeatmap";
 import { Cat, Stats, Tx, YM } from "./lib";
+import { HealthCard } from "./HealthCard";
 
 export function AnalysisView({
   ym,
@@ -21,6 +22,7 @@ export function AnalysisView({
 }) {
   return (
     <div className="fade-in space-y-4">
+      <HealthCard totalBudget={budgets["total"] ?? 0} />
       <ForecastCard ym={ym} stats={stats} totalBudget={budgets["total"] ?? 0} />
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <TreemapCard stats={stats} />

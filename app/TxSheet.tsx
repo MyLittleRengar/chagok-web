@@ -22,12 +22,14 @@ export function TxSheet({
   onClose,
   onSaved,
   onDelete,
+  confirmClosed,
 }: {
   tx: Tx | null;
   cats: Cat[];
   onClose: () => void;
   onSaved: () => void;
   onDelete: (t: Tx) => void;
+  confirmClosed?: (isos: string[]) => boolean;
 }) {
   const openDetail = useDetail();
   const [type, setType] = useState<TxType>(tx?.type ?? "expense");
@@ -103,6 +105,7 @@ export function TxSheet({
     if (!merchant.trim()) return setError("가맹점 또는 내용을 입력해 주세요");
     const occurred = new Date(when);
     if (isNaN(occurred.getTime())) return setError("날짜를 확인해 주세요");
+    if (confirmClosed && !confirmClosed([occurred.toISOString(), ...(tx ? [tx.occurred_at] : [])])) return;
 
     setBusy(true);
     setError("");
