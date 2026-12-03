@@ -5,10 +5,13 @@ import { AnnualBudgetView } from "./AnnualBudgetView";
 import { BudgetView } from "./BudgetView";
 import { CardBillsView } from "./CardBillsView";
 import { CashflowView } from "./CashflowView";
+import { ChallengeView } from "./ChallengeView";
+import { GoalLinks } from "./GoalLinks";
 import { GoalsView } from "./GoalsView";
 import { InstallmentsView } from "./InstallmentsView";
 import { RecurringView } from "./RecurringView";
 import { SettlementsView } from "./SettlementsView";
+import { SimView } from "./SimView";
 import { SubscriptionsView } from "./SubscriptionsView";
 import { TaxView } from "./TaxView";
 import type { BudgetCalc } from "./budget";
@@ -19,12 +22,14 @@ const SUBS = [
   { id: "annual", label: "연간 예산" },
   { id: "cashflow", label: "예정표" },
   { id: "goals", label: "저축 목표" },
+  { id: "challenge", label: "챌린지" },
   { id: "recurring", label: "반복·구독" },
   { id: "subs", label: "구독 관리" },
   { id: "inst", label: "할부·대출" },
   { id: "cards", label: "카드 청구" },
   { id: "split", label: "정산" },
   { id: "tax", label: "연말정산" },
+  { id: "sim", label: "시뮬레이터" },
 ] as const;
 
 export function PlanView({
@@ -53,6 +58,7 @@ export function PlanView({
   onChanged: () => void;
 }) {
   const [sub, setSub] = useState<(typeof SUBS)[number]["id"]>("budget");
+  const [goalsKey, setGoalsKey] = useState(0);
   const expCats = cats.filter((c) => c.kind !== "income");
 
   return (
@@ -81,7 +87,13 @@ export function PlanView({
       {sub === "cashflow" && (
         <CashflowView ym={ym} stats={stats} txs={txs} totalBudget={calc.eff["total"] ?? 0} />
       )}
-      {sub === "goals" && <GoalsView />}
+      {sub === "goals" && (
+        <div className="space-y-4">
+          <GoalLinks onChanged={() => setGoalsKey((k) => k + 1)} />
+          <GoalsView key={goalsKey} />
+        </div>
+      )}
+      {sub === "challenge" && <ChallengeView cats={expCats} />}
       {sub === "recurring" && (
         <RecurringView cats={cats} catMap={catMap} ym={ym} txs={txs} onChanged={onChanged} />
       )}
@@ -90,6 +102,7 @@ export function PlanView({
       {sub === "cards" && <CardBillsView />}
       {sub === "split" && <SettlementsView />}
       {sub === "tax" && <TaxView cats={expCats} />}
+      {sub === "sim" && <SimView />}
     </div>
   );
 }

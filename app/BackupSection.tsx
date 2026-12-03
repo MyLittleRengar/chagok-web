@@ -27,6 +27,7 @@ const TABLES: { name: string; order: string; conflict: string; label: string }[]
   { name: "closed_periods", order: "id", conflict: "user_id,period", label: "마감한 기간" },
   { name: "splits", order: "id", conflict: "id", label: "정산" },
   { name: "tax_settings", order: "year", conflict: "user_id,year", label: "연말정산 설정" },
+  { name: "challenges", order: "id", conflict: "id", label: "챌린지" },
 ];
 
 type Msg = { ok: boolean; text: string } | null;

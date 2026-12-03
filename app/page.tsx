@@ -102,6 +102,7 @@ import { RulePack } from "./RulePack";
 import { MetaContext, Member, PayMethod } from "./meta";
 import { PaymentMethods } from "./PaymentMethods";
 import { MembersSection } from "./MembersSection";
+import { CalendarSync } from "./CalendarSync";
 
 const NO_TXS: Tx[] = [];
 const APP_NAME = "차곡";
@@ -1272,6 +1273,7 @@ export default function App() {
                               load();
                             }}
                           />
+                          <CalendarSync />
                           <TagManager onChanged={load} />
                           <PasswordSection email={userEmail} />
                           <MfaSection />
