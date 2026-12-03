@@ -93,6 +93,9 @@ import { RangeBar, RangeSel, RangeSheet } from "./RangeBar";
 import { SessionsSection } from "./SessionsSection";
 import { ActivitySection } from "./ActivitySection";
 import { AssetsView } from "./AssetsView";
+import { installErrorCapture } from "./errors";
+import { BackupSection } from "./BackupSection";
+import { ErrorSection } from "./ErrorSection";
 
 const NO_TXS: Tx[] = [];
 const APP_NAME = "차곡";
@@ -256,6 +259,7 @@ export default function App() {
 
   // 2단계 인증을 켠 계정이면 코드 확인이 끝났는지 점검
   useEffect(() => {
+    if (uid) installErrorCapture();
     if (!uid) {
       setMfa("checking");
       return;
@@ -1177,6 +1181,8 @@ export default function App() {
                         <MfaSection />
                         <SessionsSection />
                         <ActivitySection />
+                        <BackupSection />
+                        <ErrorSection />
                         <TrashSection catMap={catMap} onRestored={load} />
                         <AccountSection onDeleted={signOut} />
                       </div>
