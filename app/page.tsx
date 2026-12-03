@@ -99,6 +99,9 @@ import { BackupSection } from "./BackupSection";
 import { ErrorSection } from "./ErrorSection";
 import { ClosedBar } from "./ClosedBar";
 import { RulePack } from "./RulePack";
+import { MetaContext, Member, PayMethod } from "./meta";
+import { PaymentMethods } from "./PaymentMethods";
+import { MembersSection } from "./MembersSection";
 
 const NO_TXS: Tx[] = [];
 const APP_NAME = "차곡";
@@ -177,6 +180,8 @@ export default function App() {
   const [homeLayout, setHomeLayout] = useState<HomeLayout>(defaultLayout);
   const [helpOpen, setHelpOpen] = useState(false);
   const [mfa, setMfa] = useState<"checking" | "ok" | "need">("checking");
+  const [methods, setMethods] = useState<PayMethod[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [rangeMode, setRangeMode] = useState<RangeMode>("month");
   const [anchorMs, setAnchorMs] = useState<number | null>(null);
@@ -403,6 +408,25 @@ export default function App() {
   useEffect(() => {
     loadAliases();
   }, [loadAliases]);
+
+  const loadMeta = useCallback(async () => {
+    if (!uid) return;
+    const [a, b] = await Promise.all([
+      supabase
+        .from("payment_methods")
+        .select("id, name, kind, pay_day, cycle_start_day, pay_offset, match_prefix")
+        .order("created_at", { ascending: true }),
+      supabase.from("members").select("id, name, emoji").order("created_at", { ascending: true }),
+    ]);
+    if (!a.error) setMethods((a.data ?? []) as PayMethod[]);
+    if (!b.error) setMembers((b.data ?? []) as Member[]);
+  }, [uid]);
+
+  useEffect(() => {
+    loadMeta();
+  }, [loadMeta]);
+
+  const meta = useMemo(() => ({ methods, members }), [methods, members]);
 
   const loadOvr = useCallback(async () => {
     if (!uid) return;
@@ -943,386 +967,402 @@ export default function App() {
     <StartDayContext.Provider value={startDay}>
       <AliasContext.Provider value={aliases}>
         <DetailContext.Provider value={setDetail}>
-          <div
-            className="min-h-dvh bg-[#f6f7fb] text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100"
-            style={{ "--sbw": sbCollapsed ? "5rem" : "16rem" } as React.CSSProperties}
-          >
-            {/* 사이드바 (PC) */}
-            <aside
-              className={`fixed inset-y-0 left-0 hidden flex-col border-r border-black/5 bg-white/70 backdrop-blur-xl transition-[width] lg:flex lg:w-(--sbw) dark:border-white/10 dark:bg-neutral-900/60 ${sbCollapsed ? "p-3" : "p-5"
-                }`}
+          <MetaContext.Provider value={meta}>
+            <div
+              className="min-h-dvh bg-[#f6f7fb] text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100"
+              style={{ "--sbw": sbCollapsed ? "5rem" : "16rem" } as React.CSSProperties}
             >
-              <div className={`mb-6 flex items-center ${sbCollapsed ? "justify-center" : "gap-3 px-2"}`}>
-                <Logo size={sbCollapsed ? 32 : 36} />
-                {!sbCollapsed && (
-                  <div>
-                    <p className="text-lg font-extrabold leading-tight tracking-tight">{APP_NAME}</p>
-                    <p className="text-[11px] text-neutral-500">{TAGLINE}</p>
-                  </div>
-                )}
-              </div>
-
-              <button
-                onClick={() => setPaletteOpen(true)}
-                title="빠른 실행 (Ctrl+K)"
-                className={`mb-3 flex h-10 items-center rounded-2xl bg-neutral-100 text-sm text-neutral-500 active:bg-neutral-200 dark:bg-neutral-800 ${sbCollapsed ? "justify-center" : "gap-2 px-3"
+              {/* 사이드바 (PC) */}
+              <aside
+                className={`fixed inset-y-0 left-0 hidden flex-col border-r border-black/5 bg-white/70 backdrop-blur-xl transition-[width] lg:flex lg:w-(--sbw) dark:border-white/10 dark:bg-neutral-900/60 ${sbCollapsed ? "p-3" : "p-5"
                   }`}
               >
-                <Search size={16} />
-                {!sbCollapsed && (
-                  <>
-                    <span className="flex-1 text-left">빠른 실행</span>
-                    <kbd className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold dark:bg-neutral-700">
-                      Ctrl K
-                    </kbd>
-                  </>
-                )}
-              </button>
-
-              <nav className="flex-1 space-y-1">
-                {NAV.map(({ id, label, icon: Icon }) => (
-                  <button
-                    key={id}
-                    onClick={() => setTab(id)}
-                    title={label}
-                    className={`flex h-11 w-full items-center rounded-2xl text-sm font-medium transition ${sbCollapsed ? "justify-center" : "gap-3 px-3"
-                      } ${tab === id
-                        ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
-                        : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-                      }`}
-                  >
-                    <Icon size={20} />
-                    {!sbCollapsed && <span className="flex-1 text-left">{label}</span>}
-                    {!sbCollapsed && id === "tx" && stats.uncatCount > 0 && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
-                        {stats.uncatCount}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </nav>
-
-              <button
-                onClick={openAdd}
-                title="내역 추가"
-                className={`${primaryBtn} mb-3 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/25`}
-                style={{ backgroundImage: gradient }}
-              >
-                <Plus size={20} />
-                {!sbCollapsed && "내역 추가"}
-              </button>
-
-              {sbCollapsed ? (
-                <button
-                  onClick={signOut}
-                  title="로그아웃"
-                  className="mb-2 flex h-10 items-center justify-center rounded-2xl text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                >
-                  <LogOut size={18} />
-                </button>
-              ) : (
-                <div className="mb-2 flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-800">
-                  <div
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
-                    style={{ backgroundImage: gradient }}
-                  >
-                    {userEmail.slice(0, 1).toUpperCase()}
-                  </div>
-                  <p className="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
-                    {userEmail}
-                  </p>
-                  <button
-                    onClick={signOut}
-                    aria-label="로그아웃"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-500 hover:bg-white dark:hover:bg-neutral-700"
-                  >
-                    <LogOut size={16} />
-                  </button>
-                </div>
-              )}
-
-              <button
-                onClick={toggleSidebar}
-                title={sbCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
-                className={`flex h-9 items-center rounded-xl text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${sbCollapsed ? "justify-center" : "gap-2 px-3"
-                  }`}
-              >
-                {sbCollapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
-                {!sbCollapsed && "사이드바 접기"}
-              </button>
-            </aside>
-
-            <div className="transition-[padding] lg:pl-(--sbw)">
-              {/* 상단 바 */}
-              <header className="sticky top-0 z-10 bg-[#f6f7fb]/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:bg-neutral-950/80">
-                <div className={`mx-auto flex ${WIDTH[tab]} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}>
-                  <div className="flex items-center gap-2 lg:hidden">
-                    <Logo size={30} />
-                    <span className="text-lg font-extrabold tracking-tight">{APP_NAME}</span>
-                  </div>
-                  <h1 className="hidden text-2xl font-extrabold tracking-tight lg:block">{TITLES[tab]}</h1>
-                  <div className="flex items-center gap-1">
-                    {tab !== "settings" && tab !== "assets" &&
-                      (rangeUi && range ? (
-                        <RangeBar
-                          range={range}
-                          canNext={range.end.getTime() <= Date.now()}
-                          onMove={moveRange}
-                          onOpen={() => setRangeSheet(true)}
-                        />
-                      ) : (
-                        <MonthSwitch
-                          ym={ym}
-                          sub={rangeText(ym, startDay)}
-                          isCurrent={stats.isCurrent}
-                          onMove={moveMonth}
-                        />
-                      ))}
-                    <button
-                      onClick={() => setPaletteOpen(true)}
-                      aria-label="빠른 실행"
-                      className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
-                    >
-                      <Search size={19} />
-                    </button>
-                    <button
-                      onClick={toggleMask}
-                      aria-label={maskOn ? "금액 보이기" : "금액 가리기"}
-                      className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
-                    >
-                      {maskOn ? <EyeOff size={19} /> : <Eye size={19} />}
-                    </button>
-                  </div>
-                </div>
-              </header>
-
-              <main className={`mx-auto ${WIDTH[tab]} p-4 pb-32 lg:px-8 lg:pb-12`}>
-                {offline && (
-                  <div className="mb-4 flex items-start gap-2 rounded-2xl bg-neutral-900 px-4 py-3 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">
-                    <WifiOff size={16} className="mt-0.5 shrink-0" />
-                    <span>오프라인이에요. 마지막으로 저장된 내용을 보여드려요. 수정은 온라인에서만 가능해요.</span>
-                  </div>
-                )}
-
-                {(tab === "home" || tab === "tx") && rangeMode === "month" && (
-                  <ClosedBar
-                    closed={closed.has(periodKey(ym))}
-                    canClose={periodEnd(ym, startDay).getTime() <= Date.now()}
-                    onToggle={toggleClosed}
-                  />
-                )}
-                <div key={tab}>
-                  {tab === "home" && (
-                    <HomeView
-                      ym={ym}
-                      stats={viewStats}
-                      txs={viewTxs}
-                      cats={cats}
-                      catMap={catMap}
-                      budgets={effBudgets}
-                      onOpen={(t) => setSheet({ tx: t })}
-                      onCat={changeCategory}
-                      goTx={goTx}
-                      goBudget={() => setTab("budget")}
-                      layout={homeLayout}
-                      range={range}
-                      insight={
-                        offline || rangeMode !== "month" ? null : (
-                          <InsightCard ym={ym} stats={stats} budgets={effBudgets} catMap={catMap} />
-                        )
-                      }
-                    />
-                  )}
-                  {tab === "tx" && (
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-2 rounded-2xl bg-white p-1 ring-1 ring-black/5 sm:max-w-xs dark:bg-neutral-900 dark:ring-white/10">
-                        {(
-                          [
-                            { id: "list", label: "내역" },
-                            { id: "cleanup", label: "정리함" },
-                          ] as const
-                        ).map((o) => (
-                          <button
-                            key={o.id}
-                            onClick={() => setTxPane(o.id)}
-                            className={`h-10 rounded-xl text-sm font-semibold transition ${txPane === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
-                              }`}
-                          >
-                            {o.label}
-                          </button>
-                        ))}
-                      </div>
-                      {txPane === "list" ? (
-                        <TxView
-                          key={`${startDay}-${ym.y}-${ym.m}-${rangeKey}`}
-                          txs={viewTxs}
-                          calendar={rangeMode === "month"}
-                          ym={ym}
-                          cats={cats}
-                          catMap={catMap}
-                          filter={txFilter}
-                          setFilter={setTxFilter}
-                          onOpen={(t) => setSheet({ tx: t })}
-                          onCat={changeCategory}
-                          onBulkCategory={bulkCategory}
-                          onBulkDelete={deleteTx}
-                          onBulkType={bulkType}
-                        />
-                      ) : (
-                        <CleanupView
-                          cats={cats}
-                          catMap={catMap}
-                          txs={txs}
-                          onOpen={(t) => setSheet({ tx: t })}
-                          onCat={changeCategory}
-                          onDelete={deleteTx}
-                        />
-                      )}
+                <div className={`mb-6 flex items-center ${sbCollapsed ? "justify-center" : "gap-3 px-2"}`}>
+                  <Logo size={sbCollapsed ? 32 : 36} />
+                  {!sbCollapsed && (
+                    <div>
+                      <p className="text-lg font-extrabold leading-tight tracking-tight">{APP_NAME}</p>
+                      <p className="text-[11px] text-neutral-500">{TAGLINE}</p>
                     </div>
                   )}
-                  {tab === "stats" &&
-                    (offline ? (
-                      <div className={`${card} py-14 text-center text-neutral-500`}>
-                        <WifiOff size={28} className="mx-auto" />
-                        <p className="mt-3 text-sm">통계는 온라인에서만 볼 수 있어요</p>
-                      </div>
-                    ) : (
-                      <StatsView
-                        ym={ym}
-                        txs={txs}
-                        stats={stats}
-                        catMap={catMap}
-                        budgets={effBudgets}
-                        range={range}
-                        rangeTxs={viewTxs}
-                        rangeStats={viewStats}
-                      />
-                    ))}
-                  {tab === "budget" && (
-                    <PlanView
-                      cats={cats}
-                      catMap={catMap}
-                      stats={stats}
-                      ym={ym}
-                      txs={txs}
-                      budgets={budgets}
-                      calc={calc}
-                      carryOn={carryOn}
-                      onCarry={changeCarry}
-                      onBudgetSaved={() => {
-                        loadBudgets();
-                        loadOvr();
-                      }}
-                      onChanged={load}
+                </div>
+
+                <button
+                  onClick={() => setPaletteOpen(true)}
+                  title="빠른 실행 (Ctrl+K)"
+                  className={`mb-3 flex h-10 items-center rounded-2xl bg-neutral-100 text-sm text-neutral-500 active:bg-neutral-200 dark:bg-neutral-800 ${sbCollapsed ? "justify-center" : "gap-2 px-3"
+                    }`}
+                >
+                  <Search size={16} />
+                  {!sbCollapsed && (
+                    <>
+                      <span className="flex-1 text-left">빠른 실행</span>
+                      <kbd className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold dark:bg-neutral-700">
+                        Ctrl K
+                      </kbd>
+                    </>
+                  )}
+                </button>
+
+                <nav className="flex-1 space-y-1">
+                  {NAV.map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      onClick={() => setTab(id)}
+                      title={label}
+                      className={`flex h-11 w-full items-center rounded-2xl text-sm font-medium transition ${sbCollapsed ? "justify-center" : "gap-3 px-3"
+                        } ${tab === id
+                          ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
+                          : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                        }`}
+                    >
+                      <Icon size={20} />
+                      {!sbCollapsed && <span className="flex-1 text-left">{label}</span>}
+                      {!sbCollapsed && id === "tx" && stats.uncatCount > 0 && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                          {stats.uncatCount}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </nav>
+
+                <button
+                  onClick={openAdd}
+                  title="내역 추가"
+                  className={`${primaryBtn} mb-3 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/25`}
+                  style={{ backgroundImage: gradient }}
+                >
+                  <Plus size={20} />
+                  {!sbCollapsed && "내역 추가"}
+                </button>
+
+                {sbCollapsed ? (
+                  <button
+                    onClick={signOut}
+                    title="로그아웃"
+                    className="mb-2 flex h-10 items-center justify-center rounded-2xl text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  >
+                    <LogOut size={18} />
+                  </button>
+                ) : (
+                  <div className="mb-2 flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-800">
+                    <div
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                      style={{ backgroundImage: gradient }}
+                    >
+                      {userEmail.slice(0, 1).toUpperCase()}
+                    </div>
+                    <p className="min-w-0 flex-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
+                      {userEmail}
+                    </p>
+                    <button
+                      onClick={signOut}
+                      aria-label="로그아웃"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-500 hover:bg-white dark:hover:bg-neutral-700"
+                    >
+                      <LogOut size={16} />
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  onClick={toggleSidebar}
+                  title={sbCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
+                  className={`flex h-9 items-center rounded-xl text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${sbCollapsed ? "justify-center" : "gap-2 px-3"
+                    }`}
+                >
+                  {sbCollapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
+                  {!sbCollapsed && "사이드바 접기"}
+                </button>
+              </aside>
+
+              <div className="transition-[padding] lg:pl-(--sbw)">
+                {/* 상단 바 */}
+                <header className="sticky top-0 z-10 bg-[#f6f7fb]/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:bg-neutral-950/80">
+                  <div className={`mx-auto flex ${WIDTH[tab]} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}>
+                    <div className="flex items-center gap-2 lg:hidden">
+                      <Logo size={30} />
+                      <span className="text-lg font-extrabold tracking-tight">{APP_NAME}</span>
+                    </div>
+                    <h1 className="hidden text-2xl font-extrabold tracking-tight lg:block">{TITLES[tab]}</h1>
+                    <div className="flex items-center gap-1">
+                      {tab !== "settings" && tab !== "assets" &&
+                        (rangeUi && range ? (
+                          <RangeBar
+                            range={range}
+                            canNext={range.end.getTime() <= Date.now()}
+                            onMove={moveRange}
+                            onOpen={() => setRangeSheet(true)}
+                          />
+                        ) : (
+                          <MonthSwitch
+                            ym={ym}
+                            sub={rangeText(ym, startDay)}
+                            isCurrent={stats.isCurrent}
+                            onMove={moveMonth}
+                          />
+                        ))}
+                      <button
+                        onClick={() => setPaletteOpen(true)}
+                        aria-label="빠른 실행"
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
+                      >
+                        <Search size={19} />
+                      </button>
+                      <button
+                        onClick={toggleMask}
+                        aria-label={maskOn ? "금액 보이기" : "금액 가리기"}
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-200 dark:active:bg-neutral-800"
+                      >
+                        {maskOn ? <EyeOff size={19} /> : <Eye size={19} />}
+                      </button>
+                    </div>
+                  </div>
+                </header>
+
+                <main className={`mx-auto ${WIDTH[tab]} p-4 pb-32 lg:px-8 lg:pb-12`}>
+                  {offline && (
+                    <div className="mb-4 flex items-start gap-2 rounded-2xl bg-neutral-900 px-4 py-3 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">
+                      <WifiOff size={16} className="mt-0.5 shrink-0" />
+                      <span>오프라인이에요. 마지막으로 저장된 내용을 보여드려요. 수정은 온라인에서만 가능해요.</span>
+                    </div>
+                  )}
+
+                  {(tab === "home" || tab === "tx") && rangeMode === "month" && (
+                    <ClosedBar
+                      closed={closed.has(periodKey(ym))}
+                      canClose={periodEnd(ym, startDay).getTime() <= Date.now()}
+                      onToggle={toggleClosed}
                     />
                   )}
-                  {tab === "assets" && <AssetsView />}
-                  {tab === "settings" && (
-                    <div className="grid items-start gap-4 xl:grid-cols-2">
+                  <div key={tab}>
+                    {tab === "home" && (
+                      <HomeView
+                        ym={ym}
+                        stats={viewStats}
+                        txs={viewTxs}
+                        cats={cats}
+                        catMap={catMap}
+                        budgets={effBudgets}
+                        onOpen={(t) => setSheet({ tx: t })}
+                        onCat={changeCategory}
+                        goTx={goTx}
+                        goBudget={() => setTab("budget")}
+                        layout={homeLayout}
+                        range={range}
+                        insight={
+                          offline || rangeMode !== "month" ? null : (
+                            <InsightCard ym={ym} stats={stats} budgets={effBudgets} catMap={catMap} />
+                          )
+                        }
+                      />
+                    )}
+                    {tab === "tx" && (
                       <div className="space-y-4">
-                        <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
-                        <HomeCardsSection layout={homeLayout} onChange={changeLayout} />
-                        <AccentSection />
-                        <ShortcutsCard />
-                        <PeriodSection startDay={startDay} onChange={changeStartDay} />
-                        <AliasSection aliases={aliases} onChanged={loadAliases} />
-                        <RulePack
+                        <div className="grid grid-cols-2 rounded-2xl bg-white p-1 ring-1 ring-black/5 sm:max-w-xs dark:bg-neutral-900 dark:ring-white/10">
+                          {(
+                            [
+                              { id: "list", label: "내역" },
+                              { id: "cleanup", label: "정리함" },
+                            ] as const
+                          ).map((o) => (
+                            <button
+                              key={o.id}
+                              onClick={() => setTxPane(o.id)}
+                              className={`h-10 rounded-xl text-sm font-semibold transition ${txPane === o.id ? "bg-indigo-600 text-white" : "text-neutral-500"
+                                }`}
+                            >
+                              {o.label}
+                            </button>
+                          ))}
+                        </div>
+                        {txPane === "list" ? (
+                          <TxView
+                            key={`${startDay}-${ym.y}-${ym.m}-${rangeKey}`}
+                            txs={viewTxs}
+                            calendar={rangeMode === "month"}
+                            ym={ym}
+                            cats={cats}
+                            catMap={catMap}
+                            filter={txFilter}
+                            setFilter={setTxFilter}
+                            onOpen={(t) => setSheet({ tx: t })}
+                            onCat={changeCategory}
+                            onBulkCategory={bulkCategory}
+                            onBulkDelete={deleteTx}
+                            onBulkType={bulkType}
+                          />
+                        ) : (
+                          <CleanupView
+                            cats={cats}
+                            catMap={catMap}
+                            txs={txs}
+                            onOpen={(t) => setSheet({ tx: t })}
+                            onCat={changeCategory}
+                            onDelete={deleteTx}
+                          />
+                        )}
+                      </div>
+                    )}
+                    {tab === "stats" &&
+                      (offline ? (
+                        <div className={`${card} py-14 text-center text-neutral-500`}>
+                          <WifiOff size={28} className="mx-auto" />
+                          <p className="mt-3 text-sm">통계는 온라인에서만 볼 수 있어요</p>
+                        </div>
+                      ) : (
+                        <StatsView
+                          ym={ym}
+                          txs={txs}
+                          stats={stats}
+                          catMap={catMap}
+                          budgets={effBudgets}
+                          range={range}
+                          rangeTxs={viewTxs}
+                          rangeStats={viewStats}
+                        />
+                      ))}
+                    {tab === "budget" && (
+                      <PlanView
+                        cats={cats}
+                        catMap={catMap}
+                        stats={stats}
+                        ym={ym}
+                        txs={txs}
+                        budgets={budgets}
+                        calc={calc}
+                        carryOn={carryOn}
+                        onCarry={changeCarry}
+                        onBudgetSaved={() => {
+                          loadBudgets();
+                          loadOvr();
+                        }}
+                        onChanged={load}
+                      />
+                    )}
+                    {tab === "assets" && <AssetsView />}
+                    {tab === "settings" && (
+                      <div className="grid items-start gap-4 xl:grid-cols-2">
+                        <div className="space-y-4">
+                          <PrefsSection idleMin={idleMin} onIdleChange={setIdleMin} />
+                          <HomeCardsSection layout={homeLayout} onChange={changeLayout} />
+                          <AccentSection />
+                          <ShortcutsCard />
+                          <PeriodSection startDay={startDay} onChange={changeStartDay} />
+                          <AliasSection aliases={aliases} onChanged={loadAliases} />
+                          <RulePack
+                            cats={cats}
+                            onDone={() => {
+                              loadCats();
+                              load();
+                            }}
+                          />
+                          <PaymentMethods
+                            methods={methods}
+                            onChanged={() => {
+                              loadMeta();
+                              load();
+                            }}
+                          />
+                          <MembersSection
+                            members={members}
+                            onChanged={() => {
+                              loadMeta();
+                              load();
+                            }}
+                          />
+                          <TagManager onChanged={load} />
+                          <PasswordSection email={userEmail} />
+                          <MfaSection />
+                          <SessionsSection />
+                          <ActivitySection />
+                          <BackupSection />
+                          <ErrorSection />
+                          <TrashSection catMap={catMap} onRestored={load} />
+                          <AccountSection onDeleted={signOut} />
+                        </div>
+                        <SettingsView
+                          email={userEmail}
                           cats={cats}
-                          onDone={() => {
+                          onCatsChanged={() => {
                             loadCats();
                             load();
                           }}
+                          onSignOut={signOut}
                         />
-                        <TagManager onChanged={load} />
-                        <PasswordSection email={userEmail} />
-                        <MfaSection />
-                        <SessionsSection />
-                        <ActivitySection />
-                        <BackupSection />
-                        <ErrorSection />
-                        <TrashSection catMap={catMap} onRestored={load} />
-                        <AccountSection onDeleted={signOut} />
                       </div>
-                      <SettingsView
-                        email={userEmail}
-                        cats={cats}
-                        onCatsChanged={() => {
-                          loadCats();
-                          load();
-                        }}
-                        onSignOut={signOut}
-                      />
-                    </div>
-                  )}
-                </div>
-              </main>
-            </div>
-
-            {/* 추가 버튼 (폰) */}
-            <button
-              onClick={openAdd}
-              aria-label="내역 추가"
-              className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl shadow-indigo-500/40 active:scale-95 lg:hidden"
-              style={{ backgroundImage: gradient }}
-            >
-              <Plus size={26} />
-            </button>
-
-            {/* 하단 탭바 (폰) */}
-            <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-neutral-900/85">
-              <div className="mx-auto grid h-16 max-w-xl grid-cols-6">
-                {NAV.map(({ id, label, icon: Icon }) => (
-                  <button
-                    key={id}
-                    onClick={() => setTab(id)}
-                    className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${tab === id ? "text-indigo-600 dark:text-indigo-300" : "text-neutral-400"
-                      }`}
-                  >
-                    <Icon size={22} strokeWidth={tab === id ? 2.4 : 2} />
-                    {label}
-                    {id === "tx" && stats.uncatCount > 0 && (
-                      <span className="absolute right-[28%] top-2.5 h-2 w-2 rounded-full bg-amber-500" />
                     )}
-                  </button>
-                ))}
+                  </div>
+                </main>
               </div>
-            </nav>
 
-            {sheet && (
+              {/* 추가 버튼 (폰) */}
+              <button
+                onClick={openAdd}
+                aria-label="내역 추가"
+                className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl shadow-indigo-500/40 active:scale-95 lg:hidden"
+                style={{ backgroundImage: gradient }}
+              >
+                <Plus size={26} />
+              </button>
 
-              <TxSheet
-                key={sheet.tx?.id ?? "new"}
-                tx={sheet.tx}
-                cats={cats}
-                onClose={() => setSheet(null)}
-                onSaved={load}
-                onDelete={(t) => deleteTx([t.id])}
-                confirmClosed={checkClosed}
-              />
-            )}
-            {detail && (
-              <DetailSheet
-                key={detail.kind === "merchant" ? `m:${detail.name}` : `c:${detail.id}`}
-                target={detail}
-                cats={cats}
-                aliases={aliases}
-                onClose={() => setDetail(null)}
-              />
-            )}
+              {/* 하단 탭바 (폰) */}
+              <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-neutral-900/85">
+                <div className="mx-auto grid h-16 max-w-xl grid-cols-6">
+                  {NAV.map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      onClick={() => setTab(id)}
+                      className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${tab === id ? "text-indigo-600 dark:text-indigo-300" : "text-neutral-400"
+                        }`}
+                    >
+                      <Icon size={22} strokeWidth={tab === id ? 2.4 : 2} />
+                      {label}
+                      {id === "tx" && stats.uncatCount > 0 && (
+                        <span className="absolute right-[28%] top-2.5 h-2 w-2 rounded-full bg-amber-500" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </nav>
 
-            {helpOpen && <ShortcutsSheet onClose={() => setHelpOpen(false)} />}
-            {paletteOpen && (
-              <CommandPalette
-                commands={commands}
-                onClose={() => setPaletteOpen(false)}
-                onOpenTx={(t) => setSheet({ tx: t })}
-              />
-            )}
-            {rangeSheet && range && (
-              <RangeSheet range={range} onClose={() => setRangeSheet(false)} onApply={applyRange} />
-            )}
-            <Toast toast={toast} onClose={closeToast} />
-          </div>
+              {sheet && (
+
+                <TxSheet
+                  key={sheet.tx?.id ?? "new"}
+                  tx={sheet.tx}
+                  cats={cats}
+                  onClose={() => setSheet(null)}
+                  onSaved={load}
+                  onDelete={(t) => deleteTx([t.id])}
+                  confirmClosed={checkClosed}
+                />
+              )}
+              {detail && (
+                <DetailSheet
+                  key={detail.kind === "merchant" ? `m:${detail.name}` : `c:${detail.id}`}
+                  target={detail}
+                  cats={cats}
+                  aliases={aliases}
+                  onClose={() => setDetail(null)}
+                />
+              )}
+
+              {helpOpen && <ShortcutsSheet onClose={() => setHelpOpen(false)} />}
+              {paletteOpen && (
+                <CommandPalette
+                  commands={commands}
+                  onClose={() => setPaletteOpen(false)}
+                  onOpenTx={(t) => setSheet({ tx: t })}
+                />
+              )}
+              {rangeSheet && range && (
+                <RangeSheet range={range} onClose={() => setRangeSheet(false)} onApply={applyRange} />
+              )}
+              <Toast toast={toast} onClose={closeToast} />
+            </div>
+          </MetaContext.Provider>
         </DetailContext.Provider>
       </AliasContext.Provider>
     </StartDayContext.Provider>

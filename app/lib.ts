@@ -20,6 +20,8 @@ export type Tx = {
   source: string;
   tags?: string[] | null;
   card_name?: string | null;
+  payment_method_id?: string | null;
+  member_id?: string | null;
 };
 export type Cat = {
   id: string;
@@ -48,7 +50,7 @@ export type Stats = {
 };
 
 export const TX_COLUMNS =
-  "id, amount, type, merchant, category_id, occurred_at, memo, source, tags, card_name";
+  "id, amount, type, merchant, category_id, occurred_at, memo, source, tags, card_name, payment_method_id, member_id";
 export const UNKNOWN = "확인 필요";
 
 export const EMPTY_STATS: Stats = {
@@ -112,7 +114,7 @@ export function toLocalInput(d: Date) {
 }
 
 // 안드로이드 앱이 card_name에 저장한 패키지명을 사람이 읽는 이름으로 바꿈
-const CARD_PREFIXES: [string, string][] = [
+export const CARD_PREFIXES: [string, string][] = [
   ["com.kbcard", "KB Pay"],
   ["com.kbstar", "KB스타뱅킹"],
   ["com.shcard", "신한카드"],

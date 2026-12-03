@@ -4,6 +4,8 @@ import { Star, Trash2, X } from "lucide-react";
 import { Sheet, gradient, inputCls, primaryBtn } from "./ui";
 import { Cat, Tx, catsFor, learnRule, parseTags, supabase, toLocalInput, uuid, won } from "./lib";
 import { useDetail } from "./detail";
+import { useMeta } from "./meta";
+import { SplitPanel } from "./SplitPanel";
 
 type TxType = "expense" | "income" | "transfer";
 type Fav = {
@@ -43,6 +45,10 @@ export function TxSheet({
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [favs, setFavs] = useState<Fav[]>([]);
+  const { methods, members } = useMeta();
+  const [methodId, setMethodId] = useState(tx?.payment_method_id ?? "");
+  const [memberId, setMemberId] = useState(tx?.member_id ?? "");
+  const [hasSplit, setHasSplit] = useState(false);
 
   const options = catsFor(cats, type);
 
@@ -118,6 +124,8 @@ export function TxSheet({
       occurred_at: occurred.toISOString(),
       memo: memo.trim(),
       tags: parseTags(tagInput),
+      payment_method_id: type === "expense" && methodId ? methodId : null,
+      member_id: type !== "transfer" && memberId ? memberId : null,
     };
 
     let message: string | null = null;
@@ -198,9 +206,11 @@ export function TxSheet({
           className={`${inputCls} text-2xl font-bold tabular-nums`}
           inputMode="numeric"
           placeholder="금액"
+          disabled={hasSplit}
           value={amount ? Number(amount).toLocaleString("ko-KR") : ""}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
         />
+        {hasSplit && <p className="text-xs text-neutral-500">정산이 연결된 내역은 금액을 바꿀 수 없어요. 정산을 취소한 뒤 고쳐 주세요.</p>}
         <input
           className={inputCls}
           placeholder="가맹점 / 내용"
@@ -217,6 +227,26 @@ export function TxSheet({
             {options.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {type === "expense" && methods.length > 0 && (
+          <select className={inputCls} value={methodId} onChange={(e) => setMethodId(e.target.value)}>
+            <option value="">결제수단 (미지정)</option>
+            {methods.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {type !== "transfer" && members.length > 0 && (
+          <select className={inputCls} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+            <option value="">멤버 (미지정)</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.emoji} {m.name}
               </option>
             ))}
           </select>
@@ -240,6 +270,16 @@ export function TxSheet({
           onChange={(e) => setMemo(e.target.value)}
         />
 
+        {tx && tx.type === "expense" && (
+          <SplitPanel
+            tx={tx}
+            onHas={setHasSplit}
+            onChanged={() => {
+              onSaved();
+              onClose();
+            }}
+          />
+        )}
         {type !== "transfer" && (
           <button
             onClick={saveFav}

@@ -97,7 +97,7 @@ export function scoreOf(per: Per[], budgetTotal: number, em: Emergency) {
       key: "budget",
       label: "예산 준수",
       max: 25,
-      score: 25 * (pts.reduce((a, b) => a + b, 0) / pts.length),
+      score: 25 * (pts.reduce<number>((a, b) => a + b, 0) / pts.length),
       value: `${within}/${withExp.length}기간 지킴`,
       tip: within === withExp.length ? "예산 안에서 잘 쓰고 있어요" : "예산을 넘긴 기간이 있어요. 큰 지출 항목을 점검해 보세요",
     });

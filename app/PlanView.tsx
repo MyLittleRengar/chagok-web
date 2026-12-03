@@ -3,11 +3,14 @@ import { useState } from "react";
 import { Chip } from "./ui";
 import { AnnualBudgetView } from "./AnnualBudgetView";
 import { BudgetView } from "./BudgetView";
+import { CardBillsView } from "./CardBillsView";
 import { CashflowView } from "./CashflowView";
 import { GoalsView } from "./GoalsView";
 import { InstallmentsView } from "./InstallmentsView";
 import { RecurringView } from "./RecurringView";
+import { SettlementsView } from "./SettlementsView";
 import { SubscriptionsView } from "./SubscriptionsView";
+import { TaxView } from "./TaxView";
 import type { BudgetCalc } from "./budget";
 import { Cat, Stats, Tx, YM } from "./lib";
 
@@ -19,6 +22,9 @@ const SUBS = [
   { id: "recurring", label: "반복·구독" },
   { id: "subs", label: "구독 관리" },
   { id: "inst", label: "할부·대출" },
+  { id: "cards", label: "카드 청구" },
+  { id: "split", label: "정산" },
+  { id: "tax", label: "연말정산" },
 ] as const;
 
 export function PlanView({
@@ -81,6 +87,9 @@ export function PlanView({
       )}
       {sub === "subs" && <SubscriptionsView catMap={catMap} />}
       {sub === "inst" && <InstallmentsView cats={expCats} onChanged={onChanged} />}
+      {sub === "cards" && <CardBillsView />}
+      {sub === "split" && <SettlementsView />}
+      {sub === "tax" && <TaxView cats={expCats} />}
     </div>
   );
 }

@@ -8,6 +8,8 @@ import { pad, supabase } from "./lib";
 const TABLES: { name: string; order: string; conflict: string; label: string }[] = [
   { name: "categories", order: "id", conflict: "id", label: "카테고리" },
   { name: "accounts", order: "id", conflict: "id", label: "자산 계정" },
+  { name: "payment_methods", order: "id", conflict: "id", label: "결제수단" },
+  { name: "members", order: "id", conflict: "id", label: "멤버" },
   { name: "transactions", order: "id", conflict: "id", label: "내역" },
   { name: "category_rules", order: "id", conflict: "id", label: "분류 규칙" },
   { name: "budgets", order: "id", conflict: "user_id,key", label: "예산" },
@@ -23,6 +25,8 @@ const TABLES: { name: string; order: string; conflict: string; label: string }[]
   { name: "account_snapshots", order: "id", conflict: "id", label: "자산 기록" },
   { name: "saved_searches", order: "id", conflict: "id", label: "저장된 검색" },
   { name: "closed_periods", order: "id", conflict: "user_id,period", label: "마감한 기간" },
+  { name: "splits", order: "id", conflict: "id", label: "정산" },
+  { name: "tax_settings", order: "year", conflict: "user_id,year", label: "연말정산 설정" },
 ];
 
 type Msg = { ok: boolean; text: string } | null;
