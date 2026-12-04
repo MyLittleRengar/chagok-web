@@ -127,6 +127,7 @@ export const CARD_PREFIXES: [string, string][] = [
   ["nh.", "농협"],
   ["kr.co.dgb", "iM뱅크"],
   ["com.dgb", "iM뱅크"],
+  ["sms:", "문자"],
 ];
 
 export function cardLabel(name?: string | null): string {
