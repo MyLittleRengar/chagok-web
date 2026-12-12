@@ -103,6 +103,7 @@ import { MetaContext, Member, PayMethod } from "./meta";
 import { PaymentMethods } from "./PaymentMethods";
 import { MembersSection } from "./MembersSection";
 import { CalendarSync } from "./CalendarSync";
+import { NotifySection } from "./NotifySection";
 
 const NO_TXS: Tx[] = [];
 const APP_NAME = "차곡";
@@ -1278,6 +1279,7 @@ export default function App() {
                           <PasswordSection email={userEmail} />
                           <MfaSection />
                           <SessionsSection />
+                          <NotifySection />
                           <ActivitySection />
                           <BackupSection />
                           <ErrorSection />

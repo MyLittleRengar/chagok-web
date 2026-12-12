@@ -1,4 +1,4 @@
-const VERSION = "v2";
+const VERSION = "v3";
 const PAGES = `chagok-pages-${VERSION}`;
 const STATIC = `chagok-static-${VERSION}`;
 
@@ -65,4 +65,37 @@ self.addEventListener("fetch", (event) => {
       )
     );
   }
+});
+
+// 서버에서 보낸 푸시를 알림으로 표시
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { title: "차곡", body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "차곡", {
+      body: data.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: data.tag || undefined,
+      data: { url: data.url || "/" },
+    })
+  );
+});
+
+// 알림을 누르면 앱을 열거나 이미 열린 창으로 이동
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ("focus" in c) return c.focus();
+      }
+      return self.clients.openWindow(target);
+    })
+  );
 });
